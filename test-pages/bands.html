@@ -1,0 +1,20 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Bands test page</title>
+<style>
+  html, body { margin: 0; }
+  #header { position: sticky; top: 0; height: 60px; background: rgb(255, 0, 255); z-index: 5; }
+  #cookie { position: fixed; left: 0; right: 0; bottom: 0; height: 50px; background: rgb(0, 255, 255); z-index: 6; }
+  #chat { position: fixed; right: 20px; bottom: 80px; width: 60px; height: 60px; background: rgb(255, 255, 0); z-index: 7; }
+  #topbar { position: fixed; left: 0; right: 0; top: 0; height: 40px; background: rgb(255, 128, 0); z-index: 8; }
+</style></head><body>
+<script src="bands.js"></script>
+<script>
+  const q = new URLSearchParams(location.search);
+  const add = (id) => { const d = document.createElement('div'); d.id = id; document.body.appendChild(d); };
+  if (q.has('sticky')) add('header');
+  if (q.has('topbar')) add('topbar');
+  const host = document.createElement('div'); host.id = 'bands'; document.body.appendChild(host);
+  addBands(host, 0, Number(q.get('n') || 100), Number(q.get('w') || 0));
+  if (q.has('cookie')) add('cookie');
+  if (q.has('chat')) add('chat');
+  if (q.has('smooth')) document.documentElement.style.scrollBehavior = 'smooth';
+</script></body></html>

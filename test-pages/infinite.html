@@ -1,0 +1,12 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Infinite feed test page</title><style>html, body { margin: 0; }</style></head>
+<body><div id="bands"></div><div id="sentinel" style="height:1px"></div>
+<script src="bands.js"></script>
+<script>
+  const host = document.getElementById('bands');
+  const max = Number(new URLSearchParams(location.search).get('max') || 1e9);
+  let n = 0, busy = false;
+  const more = () => { if (busy || n >= max) return; busy = true; setTimeout(() => { addBands(host, n, 10); n += 10; busy = false; }, 200); };
+  addBands(host, 0, 10); n = 10;
+  new IntersectionObserver((e) => { if (e[0].isIntersecting) more(); }).observe(document.getElementById('sentinel'));
+  addEventListener('scroll', () => { if (innerHeight + scrollY >= document.documentElement.scrollHeight - 50) more(); });
+</script></body></html>

@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "PelaShot",
+  "description": "Full page, region and element screenshots with a built-in editor. Free and private: nothing leaves your browser.",
+  "version": "0.0.0",
+  "minimum_chrome_version": "120",
+  "icons": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
+  "action": { "default_title": "PelaShot", "default_popup": "popup.html", "default_icon": { "16": "icons/icon16.png", "32": "icons/icon32.png" } },
+  "background": { "service_worker": "background.js", "type": "module" },
+  "options_page": "options.html",
+  "permissions": ["activeTab", "scripting", "storage", "unlimitedStorage", "downloads", "contextMenus", "offscreen"],
+  "optional_permissions": ["tabs"],
+  "optional_host_permissions": ["<all_urls>"],
+  "commands": {
+    "capture-full": { "suggested_key": { "default": "Alt+Shift+F" }, "description": "Capture full page" },
+    "capture-visible": { "suggested_key": { "default": "Alt+Shift+V" }, "description": "Capture visible area" },
+    "capture-region": { "suggested_key": { "default": "Alt+Shift+S" }, "description": "Capture a region" },
+    "capture-element": { "suggested_key": { "default": "Alt+Shift+E" }, "description": "Capture an element" }
+  }
+}

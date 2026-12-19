@@ -1,0 +1,160 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Hard pages test page</title>
+<style>html, body { margin: 0; }</style></head><body>
+<script src="bands.js"></script>
+<script>
+  // Pages that are awkward to capture, one per ?case=. Colours say where each part belongs, so a
+  // test can tell from the pixels whether anything was lost, doubled or moved.
+  const q = new URLSearchParams(location.search);
+  const kind = q.get('case');
+  const num = (name, fallback) => (q.has(name) ? Number(q.get(name)) : fallback);
+  const el = (tag, css, parent = document.body) => { const d = document.createElement(tag); d.style.cssText = css || ''; parent.appendChild(d); return d; };
+  const bands = (from, count, parent = document.body) => { const host = el('div', '', parent); addBands(host, from, count, 0); return host; };
+
+  if (kind === 'fixhdr') {
+    // A header that sits in the page at first and is pinned to the top once the page has scrolled
+    // past it. Nothing takes its place in the page, so everything below jumps up by its height.
+    el('div', 'height:100px;background:rgb(20,20,20)');
+    const hdr = el('div', 'height:60px;background:rgb(255,0,255);left:0;right:0;top:0;z-index:5');
+    bands(0, 40);
+    const update = () => { hdr.style.position = scrollY > 100 ? 'fixed' : 'static'; };
+    addEventListener('scroll', update);
+    update();
+  }
+
+  if (kind === 'grow') {
+    // A block near the top changes height a moment after the page has come to rest further down,
+    // the way a late advert (by > 0) or a banner that folds away (by < 0) does.
+    const by = num('by', 150), after = num('after', 100), at = num('at', 1000);
+    bands(0, 1);
+    const late = el('div', `height:${by < 0 ? -by : 0}px;background:rgb(255,128,0)`);
+    bands(1, 39);
+    let timer = 0;
+    window.changed = null;
+    addEventListener('scroll', () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (window.changed || scrollY <= at) return;
+        // Says when it happened, so a test can check that it was in the middle of a capture.
+        window.changed = { y: scrollY, capturing: !!document.getElementById('pelashot-capture-style') };
+        late.style.height = `${by < 0 ? 0 : by}px`;
+      }, after);
+    });
+  }
+
+  if (kind === 'shadow') {
+    // Pinned bars, a sticking heading and a lazy picture, each inside a web component's own tree.
+    const bar = el('x-bar', 'display:block');
+    const barTree = bar.attachShadow({ mode: 'closed' });
+    barTree.innerHTML = '<div style="position:fixed;top:0;left:0;right:0;height:40px;background:rgb(255,128,0);z-index:8"></div>';
+    bands(0, 10);
+    const section = el('x-section', 'display:block');
+    section.attachShadow({ mode: 'open' }).innerHTML = '<div style="position:sticky;top:0;height:30px;background:rgb(255,255,0);z-index:2"></div><slot></slot>';
+    bands(10, 10, section);
+    const card = el('x-card', 'display:block;height:400px;background:rgb(200,200,200)');
+    const cardTree = card.attachShadow({ mode: 'closed' });
+    cardTree.innerHTML = '<img loading="lazy" src="/img?c=7&delay=300" style="display:block;width:300px;height:300px">';
+    bands(20, 10);
+    const cookie = el('x-cookie', 'display:block');
+    cookie.attachShadow({ mode: 'open' }).innerHTML = '<div style="position:fixed;left:0;right:0;bottom:0;height:50px;background:rgb(0,255,255);z-index:9"></div>';
+    // The closed trees are out of a page script's reach afterwards, so this is where a test reads what the capture left behind in them.
+    const trees = [...document.querySelectorAll('x-bar, x-section, x-card, x-cookie')].map((host) => host.shadowRoot ?? (host === bar ? barTree : cardTree));
+    window.insideTrees = () => trees.map((tree) => tree.innerHTML).join('\n');
+  }
+
+  if (kind === 'stickies') {
+    // Headings that each stick while their section is on screen, a side column that sticks beside
+    // them, a bar stuck to the bottom of the window, and a "fixed" badge inside a transformed card,
+    // which the browser moves with the card like any other part of the page.
+    const wrap = el('div', 'display:flex;align-items:flex-start');
+    const main = el('div', 'flex:1;min-width:0', wrap);
+    el('div', 'width:200px;position:sticky;top:20px;height:300px;background:rgb(40,40,40)', wrap);
+    for (let s = 0; s < 6; s++) {
+      el('div', 'position:sticky;top:0;height:30px;background:rgb(255,255,0);z-index:2', main);
+      bands(s * 5, 5, main);
+    }
+    const card = el('div', 'transform:translateZ(0);height:200px;background:rgb(200,200,200)', main);
+    el('div', 'position:fixed;top:50px;left:50px;width:100px;height:100px;background:rgb(255,0,0)', card);
+    el('div', 'position:sticky;bottom:0;height:50px;background:rgb(0,255,255)');
+  }
+
+  if (kind === 'fixedbg') {
+    // A dark layer fixed behind the page, which shows through the gaps between the stripes that
+    // scroll over it. With &overlay there is also a see-through layer fixed in front of everything.
+    const layer = el('div', 'position:fixed;inset:0;background:rgb(10,20,60)');
+    if (q.get('z') === 'none') layer.style.pointerEvents = 'none'; else layer.style.zIndex = '0';
+    const host = el('div', 'position:relative;z-index:1');
+    for (let i = 0; i < 30; i++) el('div', `height:100px;margin-bottom:100px;background:${bandColor(i)}`, host);
+    if (q.has('overlay')) el('div', 'position:fixed;inset:0;background:rgba(255,255,255,.5);z-index:1000');
+  }
+
+  if (kind === 'reveal') {
+    // Blocks that fade in once their top is 120 px inside the window and fade out again when they
+    // drop back below that line, as a common scroll animation library does out of the box.
+    const list = [...bands(0, 40).children];
+    el('div', 'height:400px;background:rgb(20,20,20)');
+    for (const b of list) b.style.transition = 'opacity .6s';
+    let queued = false;
+    const update = () => { queued = false; for (const b of list) b.style.opacity = b.getBoundingClientRect().top < innerHeight - num('line', 120) ? '1' : '0'; };
+    addEventListener('scroll', () => { if (!queued) { queued = true; requestAnimationFrame(update); } });
+    update();
+  }
+
+  if (kind === 'debounce') {
+    // Pictures that are only fetched once the page has stood still for a moment.
+    const wait = num('wait', 150);
+    const host = el('div');
+    for (let i = 0; i < 20; i++) {
+      const slot = el('div', 'height:400px;background:rgb(200,200,200)', host);
+      el('img', 'display:block;width:300px;height:300px', slot).dataset.src = `/img?c=${i}&delay=150`;
+    }
+    let timer = 0;
+    const load = () => {
+      for (const img of host.querySelectorAll('img[data-src]')) {
+        const r = img.getBoundingClientRect();
+        if (r.bottom > 0 && r.top < innerHeight) { img.src = img.dataset.src; delete img.dataset.src; }
+      }
+    };
+    addEventListener('scroll', () => { clearTimeout(timer); timer = setTimeout(load, wait); });
+    timer = setTimeout(load, wait);
+  }
+
+  if (kind === 'cv') {
+    // Sections the browser only lays out when they come near the window. Until then each one
+    // stands in at 300 px, half its real height, so the page changes length as it is scrolled.
+    for (let s = 0; s < 20; s++) bands(s * 3, 3, el('section', `content-visibility:auto;contain-intrinsic-size:${q.has('remember') ? 'auto ' : ''}300px`));
+  }
+
+  if (kind === 'virtual') {
+    // A long list of which only the rows near the window exist. Rows that scroll out of sight are
+    // moved and used again for the rows coming in.
+    const n = 120, H = 100, host = el('div', `position:relative;height:${n * H}px`);
+    const pool = [];
+    const update = () => {
+      const first = Math.max(0, Math.floor(scrollY / H) - 3), last = Math.min(n - 1, Math.ceil((scrollY + innerHeight) / H) + 3);
+      const free = pool.filter((r) => r.i < first || r.i > last);
+      const have = new Set(pool.map((r) => r.i));
+      for (let i = first; i <= last; i++) {
+        if (have.has(i)) continue;
+        let row = free.pop();
+        if (!row) { row = { el: el('div', `position:absolute;left:0;right:0;height:${H}px`, host), i: -1 }; pool.push(row); }
+        row.i = i;
+        row.el.style.top = `${i * H}px`;
+        row.el.style.background = bandColor(i);
+        if (q.has('text')) row.el.textContent = `Row ${i}`;
+      }
+    };
+    addEventListener('scroll', update);
+    update();
+  }
+
+  if (kind === 'lazygrow') {
+    // Sections that only take up their real height once they have been on screen for a moment,
+    // so the page ends up longer than it was when the capture began.
+    const list = [];
+    for (let s = 0; s < 12; s++) { const sec = el('section', 'height:200px;overflow:hidden'); bands(s * 3, 3, sec); list.push(sec); }
+    let timer = 0;
+    const open = () => { for (const sec of list) { const r = sec.getBoundingClientRect(); if (r.bottom > 0 && r.top < innerHeight) sec.style.height = 'auto'; } };
+    addEventListener('scroll', () => { clearTimeout(timer); timer = setTimeout(open, num('wait', 100)); });
+    timer = setTimeout(open, num('wait', 100));
+  }
+</script></body></html>

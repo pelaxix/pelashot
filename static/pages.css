@@ -1,0 +1,5 @@
+/* Layout shared by the History and Settings pages. */
+#top { position: sticky; top: 0; z-index: 5; }
+main { max-width: 1180px; margin: 0 auto; padding: 22px 20px 60px; }
+h2 { font-size: 19px; margin: 28px 0 10px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 22px; }

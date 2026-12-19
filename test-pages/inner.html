@@ -1,0 +1,13 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Inner scroll test page</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  #app { display: grid; grid-template: 50px 1fr 30px / 200px 1fr; height: 100vh; }
+  #top { grid-column: 1 / 3; background: rgb(255, 0, 255); }
+  #side { background: rgb(40, 40, 40); }
+  #main { overflow-y: auto; }
+  #bottom { grid-column: 1 / 3; background: rgb(0, 255, 255); }
+</style></head><body>
+<div id="app"><div id="top"></div><div id="side"></div><div id="main"><div id="bands"></div></div><div id="bottom"></div></div>
+<script src="bands.js"></script>
+<script>addBands(document.getElementById('bands'), 0, Number(new URLSearchParams(location.search).get('n') || 30));</script>
+</body></html>

@@ -1,0 +1,88 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>PelaShot editor</title><link rel="stylesheet" href="ui.css">
+<style>
+  body { display: flex; flex-direction: column; height: 100vh; overflow: hidden; user-select: none; }
+  #body { flex: 1; display: flex; min-height: 0; }
+  #main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .bar { display: flex; align-items: center; gap: 6px; padding: 6px 12px; border-bottom: 1px solid var(--line); background: var(--bg); flex-wrap: wrap; }
+  .bar button { padding: 3px 11px; border-color: transparent; }
+  .bar button.primary { border-color: var(--accent); }
+  .bar .sep { width: 1px; align-self: stretch; background: var(--line); margin: 2px 4px; }
+  .bar .grow { flex: 1; }
+  /* The zoom buttons keep together and to the right, on whichever row they land. */
+  .bar .zoom { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; flex: none; }
+  .bar .zoom #zoomLabel { min-width: 58px; }
+  .bar .tool { width: 34px; height: 34px; padding: 0; display: grid; place-items: center; border-color: transparent; background: none; color: var(--accent); }
+  .tool svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .bar .tool.on { background: var(--accent); color: var(--accent-text); }
+  .bar label { display: flex; align-items: center; gap: 5px; color: var(--muted); font-size: 12.5px; font-weight: 700; }
+  .bar input[type="range"] { width: 84px; } .bar input[type="color"] { width: 30px; height: 26px; padding: 0; border: 1px solid var(--line); border-radius: 5px; background: none; }
+  .bar output { min-width: 22px; color: var(--text); font-variant-numeric: tabular-nums; }
+  .bar .swatch { width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--field-line); padding: 0; }
+  .bar .tool:hover { background: var(--hover); } .bar .tool.on:hover { background: var(--accent); }
+  #stage { flex: 1; position: relative; overflow: auto; scrollbar-gutter: stable; background: var(--stage); }
+  #missing { max-width: 460px; margin: 80px auto; padding: 26px 30px; border-radius: 26px; background: var(--panel); border: 1px solid var(--line); text-align: center; user-select: text; }
+  #missing h2 { margin: 0 0 8px; font-size: 18px; }
+  #import { max-width: 540px; margin: 64px auto; padding: 30px 34px 22px; border-radius: 26px; background: var(--panel); border: 2px dashed var(--field-line); text-align: center; user-select: text; }
+  #import.over { border-style: solid; border-color: var(--accent); box-shadow: 0 0 0 7px var(--frame-shadow); }
+  #import svg { width: 52px; height: 52px; stroke: var(--accent); fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  #import h2 { margin: 6px 0 6px; font-size: 21px; }
+  #import p { margin: 6px 0; }
+  #import button { margin: 14px 0 12px; padding: 10px 26px; font-size: 15px; }
+  #importMsg { min-height: 1.45em; font-weight: 700; color: var(--danger); }
+  #importMsg.plain { color: var(--muted); }
+  #view { position: sticky; top: 0; left: 0; display: block; width: 100%; height: 100%; touch-action: none; }
+  #spacer { position: absolute; top: 0; left: 0; pointer-events: none; }
+  #side { width: 290px; flex: none; border-left: 1px solid var(--line); background: var(--bg); padding: 18px 16px; overflow-y: auto; }
+  #side h3 { margin: 0 0 10px; font-size: 17px; }
+  #side section { margin-bottom: 22px; }
+  #actions { display: flex; flex-direction: column; gap: 8px; }
+  #actions button { width: 100%; padding: 8px 12px; text-align: center; } #actions button.primary { padding: 10px 12px; font-size: 15px; }
+  #actions .row { display: flex; align-items: center; gap: 8px; } #actions .row > span, #actions .row > label { color: var(--muted); font-size: 12.5px; font-weight: 700; width: 62px; flex: none; }
+  #actions .row select, #actions .row input[type="range"] { flex: 1; min-width: 0; } #actions .row output { width: 26px; text-align: right; font-variant-numeric: tabular-nums; }
+  #actions hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
+  #actions .hint { font-size: 12px; color: var(--muted); }
+  dl { margin: 0; font-size: 12.5px; } dt { color: var(--muted); margin-top: 8px; } dd { margin: 2px 0 0; overflow-wrap: anywhere; user-select: text; }
+  #textedit { position: fixed; z-index: 20; margin: 0; border: 1px dashed var(--accent); outline: none; resize: none; overflow: hidden; background: rgba(255,255,255,.85); font-weight: 600; font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif; line-height: 1.25; white-space: pre; }
+  .pop { position: fixed; z-index: 30; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 8px 28px rgba(0,0,0,.2); padding: 12px; }
+  .pop.grid { display: grid; grid-template-columns: repeat(6, 34px); gap: 2px; } .pop.grid button { border: 0; background: none; font-size: 20px; padding: 2px; }
+  .pop .line { display: flex; align-items: center; gap: 8px; margin: 6px 0; } .pop .line label { width: 90px; color: var(--muted); }
+  .pop input[type="number"] { width: 90px; }
+  #dragchip { display: flex; align-items: center; gap: 10px; padding: 8px; border: 1.5px dashed var(--accent); border-radius: 16px; cursor: grab; font-size: 12.5px; color: var(--muted); background: var(--field); }
+  #dragchip img { width: 56px; height: 42px; object-fit: cover; object-position: top; border-radius: 9px; border: 1px solid var(--line); flex: none; }
+  #actions .row input[type="number"] { width: 70px; flex: none; }
+  #printArea { display: none; }
+  @media (max-width: 1340px) { .bar input[type="range"] { width: 62px; } .bar { gap: 5px; } }
+  @media (max-width: 900px) { #side { width: 220px; } }
+  @media print {
+    @page { margin: 10mm; }
+    html, body { display: block; height: auto; overflow: visible; background: #fff; }
+    body > *:not(#printArea) { display: none !important; }
+    #printArea { display: block; }
+    #printArea img { display: block; width: 100%; break-after: page; }
+    #printArea img:last-child { break-after: auto; }
+  }
+</style></head>
+<body>
+<header id="top" class="band"><img src="icons/icon48.png" alt=""><span class="name">PelaShot</span><span class="what" id="what">Screenshot preview</span>
+  <a href="history.html">History</a><a href="options.html" target="_blank">Settings</a></header>
+<div id="body">
+  <div id="main">
+    <div class="bar" id="tools"></div>
+    <div class="bar" id="styles">
+      <label>Colour <input type="color" id="color"></label><span id="swatches" style="display:flex;gap:4px"></span><span class="sep"></span>
+      <label>Width <input type="range" id="width" min="1" max="30"><output id="widthOut"></output></label>
+      <label>Size <input type="range" id="size" min="10" max="96"><output id="sizeOut"></output></label>
+      <label>Opacity <input type="range" id="opacity" min="10" max="100" step="5"><output id="opacityOut"></output></label>
+      <label><input type="checkbox" id="box"> Text box</label>
+      <span class="zoom"><button id="zoomOut" title="Zoom out (-)">−</button><button id="zoomLabel" title="Switch between fit to window and 100% (0)">100%</button><button id="zoomIn" title="Zoom in (+)">+</button></span>
+    </div>
+    <div class="notice" id="notice" hidden></div>
+    <div id="stage"><canvas id="view"></canvas><div id="spacer"></div></div>
+  </div>
+  <aside id="side">
+    <section><h3>Save</h3><div id="actions"></div></section>
+    <section><h3>Details</h3><dl><dt id="urlLabel">Page</dt><dd id="url"></dd><dt id="whenLabel">Captured</dt><dd id="when"></dd><dt>Image size</dt><dd id="dims"></dd></dl></section>
+  </aside>
+</div>
+<script type="module" src="editor.js"></script></body></html>

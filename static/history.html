@@ -1,0 +1,33 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>History · PelaShot</title><link rel="stylesheet" href="ui.css"><link rel="stylesheet" href="pages.css">
+<style>
+  #bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
+  #bar input[type="search"] { width: 210px; } #bar .grow { flex: 1; } #bar label { display: flex; gap: 6px; align-items: center; color: var(--muted); }
+  #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
+  .item { overflow: hidden; display: flex; flex-direction: column; position: relative; }
+  .item .title { color: var(--heading); }
+  .item.sel { outline: 2px solid var(--accent); }
+  .item .thumb { height: 150px; background: var(--stage) center top / cover no-repeat; cursor: pointer; border-bottom: 1px solid var(--line); }
+  .item input[type="checkbox"] { position: absolute; top: 8px; left: 8px; width: 18px; height: 18px; }
+  .item .body { padding: 10px 12px; font-size: 12.5px; min-width: 0; }
+  .item .title { font-weight: 800; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item .meta { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item .acts { display: flex; gap: 6px; padding: 0 12px 12px; } .item .acts button { padding: 3px 12px; font-size: 12.5px; }
+  #empty { padding: 60px 0; text-align: center; color: var(--muted); }
+</style></head>
+<body>
+<header id="top" class="band"><img src="icons/icon48.png" alt=""><span class="name">PelaShot</span><span class="what">History</span><a href="editor.html" id="openImage" title="Open a picture from your computer or the clipboard in the editor">Open an image</a><a href="options.html">Settings</a></header>
+<main>
+  <div id="bar">
+    <input type="search" id="q" placeholder="Search title or site">
+    <label>From <input type="date" id="from"></label><label>To <input type="date" id="to"></label>
+    <span class="grow"></span>
+    <span class="muted" id="usage"></span>
+    <label><input type="checkbox" id="all"> Select all</label>
+    <button id="del" class="danger" disabled>Delete selected</button>
+    <button id="clear" class="danger">Clear all</button>
+  </div>
+  <div id="grid"></div>
+  <div id="empty" hidden></div>
+</main>
+<script type="module" src="history.js"></script></body></html>

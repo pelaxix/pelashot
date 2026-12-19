@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dense text test page</title>
+<style>
+  body { margin: 0; font: 9px/1.25 Arial, Helvetica, sans-serif; color: #222; }
+  #cols { column-count: 6; column-gap: 12px; padding: 8px; }
+  p { margin: 0 0 4px; }
+  header { position: sticky; top: 0; background: #12355b; color: #fff; padding: 4px 8px; font-size: 12px; }
+</style>
+</head>
+<body>
+<header>Dense page: <span id="n"></span> words in small type</header>
+<div id="cols"></div>
+<script>
+  // ?words=N small words, as paragraphs with some markup in them, the way a wiki or a report page is.
+  const q = new URLSearchParams(location.search);
+  const total = Number(q.get('words') ?? 40000);
+  const vocab = ['ledger', 'harbour', 'orchard', 'lantern', 'meadow', 'quarry', 'bramble', 'tundra', 'estuary', 'thicket', 'cobble', 'pasture', 'saffron', 'willow', 'granite', 'juniper', 'the', 'of', 'and', 'a', 'in', 'to', 'is', 'was'];
+  const host = document.getElementById('cols');
+  let made = 0, para = 0;
+  while (made < total) {
+    const p = document.createElement('p');
+    const parts = [];
+    const len = 40 + (para * 7) % 50;
+    for (let i = 0; i < len && made < total; i++, made++) {
+      const w = vocab[(made * 13 + para) % vocab.length];
+      parts.push(i % 11 === 5 ? `<a href="https://example.com/w/${made}">${w}</a>` : i % 17 === 9 ? `<b>${w}</b>` : w);
+    }
+    p.innerHTML = `<i>P${para}</i> ` + parts.join(' ') + '.';
+    host.appendChild(p);
+    para++;
+  }
+  document.getElementById('n').textContent = String(total);
+</script>
+</body>
+</html>

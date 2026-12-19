@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Text layer test page</title>
+<style>
+  html { background: #fff; }
+  body { margin: 0; font: 16px/1.5 Arial, Helvetica, sans-serif; color: #222; }
+  /* A ruler of coloured words down the whole page. A test finds each colour in the picture and
+     checks that the word noted for it sits exactly there. */
+  #ruler { position: absolute; left: 10px; top: 0; width: 100px; font: 14px/1 Arial, Helvetica, sans-serif; }
+  #ruler div { position: absolute; left: 0; white-space: nowrap; }
+  .mark { color: #000; }
+  main { margin-left: 140px; width: 1000px; padding: 16px 0 70px; }
+  section { position: relative; margin: 0 0 18px; padding: 10px 14px; border: 1px solid #d8d8d8; border-radius: 6px; }
+  h2 { font-size: 13px; margin: 0 0 6px; color: #777; font-weight: 400; }
+  p { margin: 0 0 6px; }
+  .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+  pre { font: 13px/18px "Courier New", monospace; margin: 0; }
+  #cookie { position: fixed; left: 0; right: 0; bottom: 0; height: 44px; padding: 0 20px; background: #222; color: #fff; font: 15px/44px Arial, Helvetica, sans-serif; }
+</style>
+</head>
+<body>
+<div id="ruler"></div>
+<main>
+  <section id="plain">
+    <h2>Plain text</h2>
+    <p>Plain words with <b>bold</b> and <i>italic</i> ones, then a <span class="mark" style="background:#ff00ff">MAGENTA</span> word.</p>
+    <p id="glue">Water is H<sub>2</sub>O, <b>bold</b>, a <a id="dot-link" href="https://example.com/dot">link</a>. Code: <code><span>foo</span><span>(</span><span>bar</span><span>)</span></code> ends.</p>
+    <p style="text-transform:uppercase">shouting</p>
+    <p style="text-transform:capitalize">title case words</p>
+    <p dir="rtl" lang="he">שלום עולם</p>
+  </section>
+
+  <section id="hidden">
+    <h2>Text that is on the page but cannot be seen</h2>
+    <p style="display:none">SECRET-DISPLAY-NONE</p>
+    <p style="visibility:hidden">SECRET-VISIBILITY</p>
+    <p style="opacity:0">SECRET-OPACITY</p>
+    <p><span style="color:transparent">SECRET-TRANSPARENT-INK</span> <span style="color:rgba(0,0,0,0)">SECRET-RGBA-ZERO</span> <span style="font-size:0">SECRET-ZERO-SIZE</span> <span hidden>SECRET-HIDDEN-ATTR</span> SHOWN-AFTER-HIDDEN</p>
+    <p class="sr-only">SECRET-SCREEN-READER-ONLY</p>
+    <p style="position:absolute;left:-9999px">SECRET-OFF-LEFT</p>
+    <p style="text-indent:-9999px;white-space:nowrap;height:4px">SECRET-INDENTED-AWAY</p>
+    <div style="height:0;overflow:hidden">SECRET-ZERO-HEIGHT</div>
+    <div style="max-height:0;overflow:hidden">SECRET-MAX-HEIGHT</div>
+    <div style="width:330px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">ELLIPSIS-START-SHOWN and a long line that is cut SECRET-ELLIPSIS-END</div>
+    <details><summary>SUMMARY-SHOWN</summary>SECRET-CLOSED-DETAILS</details>
+    <details open><summary>Open details</summary>DETAILS-OPEN-SHOWN</details>
+    <p style="-webkit-text-security:disc">SECRET-MASKED-TEXT</p>
+    <p style="visibility:hidden;height:20px">SECRET-PARENT-HIDDEN <span style="visibility:visible">VISIBLE-CHILD-SHOWN</span></p>
+    <p style="clip-path:inset(100%);height:4px">SECRET-CLIP-PATH</p>
+    <p style="transform:scale(0);height:4px">SECRET-SCALED-AWAY</p>
+    <div style="content-visibility:hidden;height:4px">SECRET-CONTENT-VISIBILITY <b>SECRET-CONTENT-VISIBILITY-CHILD</b></div>
+    <div inert>INERT-TEXT-SHOWN</div>
+    <div style="height:24px;overflow:hidden">CLIPPED-FIRST-LINE-SHOWN<br>SECRET-CLIPPED-SECOND-LINE</div>
+    <div style="height:30px;overflow:auto;border:1px solid #ccc" id="scrollbox">SCROLLBOX-TOP-SHOWN<div style="height:200px"></div>SECRET-SCROLLBOX-BELOW</div>
+  </section>
+
+  <section id="covered">
+    <h2>Text under other things</h2>
+    <p>Under a solid box: <span id="under-box">SECRET-UNDER-BOX</span> then BESIDE-BOX-SHOWN</p>
+    <p>Under a picture: <span id="under-img">SECRET-UNDER-PICTURE</span></p>
+    <p>Under tinted glass: <span id="under-glass">UNDER-GLASS-SHOWN</span></p>
+    <p>Under a clear clickable layer: <span id="under-clear">UNDER-CLEAR-SHOWN</span></p>
+    <p style="pointer-events:none">Text that lets clicks through: CLICK-THROUGH-SHOWN and <span id="under-box-2">SECRET-CLICK-THROUGH-COVERED</span></p>
+    <div style="position:relative;width:300px;height:60px">
+      <img src="/img?c=209" style="width:300px;height:60px;display:block" alt="">
+      <span style="position:absolute;left:10px;top:18px;color:#fff;pointer-events:none">CAPTION-OVER-PICTURE-SHOWN</span>
+    </div>
+    <p><a id="pic-link" href="https://example.com/picture"><img src="/img?c=211" style="width:120px;height:30px;vertical-align:middle" alt=""></a> <a href="https://example.com/off" style="pointer-events:none">switched off link</a> <a href="javascript:void(0)">script link</a></p>
+  </section>
+
+  <section id="shadow">
+    <h2>Inside components</h2>
+    <div id="open-host"></div>
+    <div id="closed-host"><span>SLOTTED-TEXT-SHOWN</span></div>
+    <div style="display:contents">CONTENTS-TEXT-SHOWN</div>
+    <p><span style="background:linear-gradient(90deg,#c00,#00c);-webkit-background-clip:text;background-clip:text;color:transparent">GRADIENT-INK-SHOWN</span></p>
+    <svg width="420" height="34"><text x="6" y="22" font-size="16" font-family="Arial">SVG-TEXT-SHOWN</text><a href="https://example.com/svg-link"><text x="220" y="22" font-size="16" font-family="Arial">SVGLINK</text></a></svg>
+  </section>
+
+  <section id="frames">
+    <h2>Inside frames</h2>
+    <iframe id="frame" style="width:420px;height:70px;border:2px solid #999;padding:5px" srcdoc='<body style="margin:0;font:15px Arial"><p style="margin:4px 0">FRAME-TEXT-SHOWN <span style="background:#00ffff">CYANFRAME</span> <a href="https://example.com/in-frame">frame link</a></p><div style="height:200px"></div><p>SECRET-FRAME-BELOW-FOLD</p></body>'></iframe>
+    <iframe id="sandboxed" sandbox style="width:300px;height:40px;border:2px solid #999" srcdoc='<body style="margin:0;font:15px Arial">UNREAD-OTHER-SITE-FRAME</body>'></iframe>
+  </section>
+
+  <section id="forms">
+    <h2>Boxes and buttons</h2>
+    <p><input id="in-text" value="INPUT-VALUE-SHOWN" style="width:260px"> <input placeholder="PLACEHOLDER-SHOWN"> <input type="password" value="SECRET-PASSWORD-VALUE"></p>
+    <p><input type="search" value="two words"> <input value="SECRET-MASKED-INPUT" style="-webkit-text-security:disc"> <input type="hidden" value="SECRET-HIDDEN-INPUT"> <input id="long-input" value="INPUT-START-SHOWN then a very long tail that cannot fit in the box SECRET-INPUT-TAIL" style="width:220px"></p>
+    <p><textarea id="area" rows="3" cols="34">TEXTAREA-LINE-ONE
+TEXTAREA-LINE-TWO</textarea> <select><option>SECRET-OPTION-NOT-CHOSEN</option><option selected>OPTION-CHOSEN-SHOWN</option></select></p>
+    <p><input type="submit" value="SUBMIT-LABEL-SHOWN"> <button>BUTTON-<span style="pointer-events:none">LABEL</span>-SHOWN</button> <input type="checkbox" value="SECRET-CHECKBOX-VALUE"></p>
+  </section>
+
+  <section id="long">
+    <h2>Long text</h2>
+    <p id="wrapped" style="width:220px;overflow-wrap:anywhere"></p>
+    <pre id="code" style="height:108px;overflow:auto;border:1px solid #ccc"></pre>
+    <pre id="flow"></pre>
+  </section>
+
+  <section id="end">
+    <p>The last words of the page are <span class="mark" style="background:#00ff80">LASTMARK</span> zyzzyva.</p>
+  </section>
+</main>
+<div id="cookie">COOKIE-BAR-SHOWN-ONCE</div>
+<script>
+  document.getElementById('open-host').attachShadow({ mode: 'open' }).innerHTML = '<p>OPEN-SHADOW-SHOWN <span style="background:#ffff00;color:#000">YELLOWSHADOW</span></p><p style="display:none">SECRET-SHADOW-HIDDEN</p>';
+  document.getElementById('closed-host').attachShadow({ mode: 'closed' }).innerHTML = '<p>CLOSED-SHADOW-SHOWN</p><slot></slot>';
+
+  document.getElementById('wrapped').textContent = 'WRAPPED-' + 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.repeat(3);
+  const pad = (i) => String(i).padStart(3, '0');
+  document.getElementById('code').textContent = Array.from({ length: 300 }, (_, i) => `PRE-LINE-${pad(i + 1)} const value${i + 1} = compute(${i + 1});`).join('\n');
+  document.getElementById('flow').textContent = Array.from({ length: 120 }, (_, i) => `FLOW-LINE-${pad(i + 1)} the quick brown fox jumps over the lazy dog`).join('\n');
+
+  // Things laid over words.
+  function cover(id, el, css) {
+    const target = document.getElementById(id), box = target.closest('section');
+    const r = target.getBoundingClientRect(), b = box.getBoundingClientRect();
+    el.style.cssText = `position:absolute;left:${r.left - b.left - box.clientLeft - 4}px;top:${r.top - b.top - box.clientTop - 2}px;width:${r.width + 8}px;height:${r.height + 4}px;${css}`;
+    box.appendChild(el);
+  }
+  cover('under-box', document.createElement('div'), 'background:#345');
+  const img = document.createElement('img');
+  img.src = "/img?c=207";
+  cover('under-img', img, '');
+  cover('under-glass', document.createElement('div'), 'background:rgba(0,80,200,.3)');
+  const card = document.createElement('a');
+  card.id = 'card-link';
+  card.href = 'https://example.com/card';
+  cover('under-clear', card, '');
+  cover('under-box-2', document.createElement('div'), 'background:#543;z-index:2');
+
+  // The ruler: one coloured word every 40 px, all the way down.
+  const ruler = document.getElementById('ruler');
+  const count = Math.floor((document.documentElement.scrollHeight - 30) / 40);
+  for (let i = 1; i <= count; i++) {
+    const d = document.createElement('div');
+    d.style.top = `${i * 40 - 30}px`;
+    d.innerHTML = `<span class="mark" style="background:rgb(${(i * 37) % 256}, ${(i * 91) % 256}, ${(i * 53 + 80) % 256})">M${pad(i)}</span>`;
+    ruler.appendChild(d);
+  }
+</script>
+</body>
+</html>
