@@ -2,7 +2,7 @@
 
 Free, private screenshots of any web page. Full page, visible area, region or a single element, with a built-in editor. No account, no subscription, no watermark, and nothing ever leaves your browser.
 
-[Privacy policy](PRIVACY.md) · [Report a bug](https://github.com/pelaxix/pelashot/issues)
+[Install from the Chrome Web Store](https://chromewebstore.google.com/detail/pelashot/dniffbgkgngadpdgneknedihlkahaijj) · [Privacy policy](PRIVACY.md) · [Report a bug](https://github.com/pelaxix/pelashot/issues)
 
 ## Why
 
@@ -39,7 +39,7 @@ PelaShot has no server, no account, no analytics and no ads, and makes no networ
 
 ## Install
 
-**From the Chrome Web Store:** coming soon.
+**From the Chrome Web Store:** https://chromewebstore.google.com/detail/pelashot/dniffbgkgngadpdgneknedihlkahaijj
 
 **From a release zip (works in Chrome, Edge and Brave):**
 
