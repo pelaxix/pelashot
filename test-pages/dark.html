@@ -1,0 +1,7 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Dark page</title><style>
+/* A plain dark page, on which any light line across the picture stands out. ?gradient gives it colours that stay with the window. */
+html, body { margin: 0; }
+body { height: 3301px; background: #101820; }
+body.gradient { background: linear-gradient(#000 10%, #0050ff 100%) fixed; }
+</style></head><body><script>if (location.search === '?gradient') document.body.className = 'gradient';</script></body></html>

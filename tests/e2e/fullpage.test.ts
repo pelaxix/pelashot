@@ -176,7 +176,7 @@ describe('full page capture', () => {
     const shot = await ext.latest(t0);
     await ext.set({ iconAction: 'popup', afterCapture: 'editor' });
     expect(shot.height).toBeGreaterThan(100);
-    expect(shot.record.notice).toBe('This is one of the browser\'s own pages. Extensions are not allowed to scroll those or mark things on them, so PelaShot captured the visible area.');
+    expect(shot.record.notice).toBe('The browser does not let extensions scroll its own pages or mark things on them, so PelaShot captured the visible area. To get more than what is on the screen, choose Follow my scrolling in the menu and scroll the page yourself.');
     // What was kept is what was taken: the visible area, whatever was asked for.
     expect(shot.record.mode).toBe('visible');
   }, 60000);

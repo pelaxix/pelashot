@@ -1,6 +1,6 @@
 # PelaShot Privacy Policy
 
-Last updated: December 19, 2026
+Last updated: December 24, 2026
 
 PelaShot is a free, open source browser extension for taking screenshots of web pages. This policy explains what it does with your data. The short version: everything stays in your browser, and nothing is ever sent to us or anyone else.
 
@@ -11,11 +11,18 @@ When you take a capture, PelaShot handles:
 - **The screenshot itself**, which may contain anything that was on the page you captured.
 - **The page title and web address** of the page you captured, used to name the file and to show the capture on the History page.
 - **The visible text and link addresses** of the page you captured, so PDFs you save can be searched and their links clicked. Hidden text, covered text and password fields are never kept. You can switch this off in Settings.
+- **Words read off a capture**, when you ask the editor to read the text from the picture. The reading is done on your computer by a reader that is part of the extension, and the words are kept with the capture like page text.
 - **The list of web addresses** you paste into "Capture a list of pages", kept so you can use it again.
 - **Images you open in the editor** from a file, the clipboard or drag and drop. Only the picture itself is kept. Information inside the file, such as where a photo was taken, is not copied.
 - **Your settings**, such as your preferred file format, file name pattern and editor tool styles.
 
-PelaShot only touches a page when you start a capture yourself (with the toolbar button, a keyboard shortcut or the right click menu). It does not watch or record the pages you visit.
+PelaShot only looks at a page when you ask it to:
+
+- When you start a capture yourself, with the toolbar button, a keyboard shortcut or the right click menu.
+- When you use "Follow my scrolling". PelaShot takes a picture of the tab about twice a second while you scroll, from the moment you press Start until you press Done, switch to another tab, or it reaches 15 minutes or 300 pictures.
+- When you open the PelaShot menu on a page that does not let extensions run scripts. PelaShot then takes one small picture of the tab to check whether the page can be captured, and throws it away straight after.
+
+It does not watch or record the pages you visit in the background.
 
 ## Where it is stored
 

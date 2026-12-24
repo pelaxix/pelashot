@@ -3,6 +3,7 @@ import { clearAll, listCaptures } from '../shared/db';
 import { buildFilename } from '../shared/filename';
 import { chooseFolder, forgetFolder, getFolder } from '../shared/folder';
 import { DEFAULTS, getSettings, onSettingsChanged, sanitizeSettings, setSettings, type Settings } from '../shared/settings';
+import { NARROWEST, STEPS } from '../shared/sharper';
 import { applyTheme, formatBytes, h, toast } from '../shared/ui';
 
 type Field = { key: keyof Settings; label: string; hint?: string; /** Shown only while this holds. */ when?: (s: Settings) => boolean } & (
@@ -13,6 +14,8 @@ type Field = { key: keyof Settings; label: string; hint?: string; /** Shown only
   | { type: 'text'; placeholder?: string }
 );
 
+const SHARPER_HINT = `PelaShot zooms the page in while it captures it, up to twice, and puts it back afterwards, so letters have more detail when you zoom into the picture or its PDF. The page is laid out as in a narrower window meanwhile: it comes out longer, sometimes arranged a little differently, and takes two to four times as long. For Full page, in a window at least ${Math.round(NARROWEST * STEPS[STEPS.length - 1]).toLocaleString('en-US')} px wide.`;
+
 const SECTIONS: { title: string; fields: Field[] }[] = [
   {
     title: 'Capturing',
@@ -22,6 +25,7 @@ const SECTIONS: { title: string; fields: Field[] }[] = [
       { key: 'hideFixed', label: 'Show pinned headers and bars only once', hint: 'Sticky headers, cookie bars and chat bubbles are hidden after the first screen so they do not repeat down the page.', type: 'check' },
       { key: 'footerAtBottom', label: 'Keep bottom-pinned bars at the bottom', hint: 'A bar pinned to the bottom of the window is drawn once, at the very end of the page.', type: 'check' },
       { key: 'hideScrollbars', label: 'Hide scrollbars in captures', type: 'check' },
+      { key: 'sharper', label: 'Sharper full page captures', hint: SHARPER_HINT, type: 'check' },
       { key: 'captureText', label: 'Keep the page\'s words and links with each capture', hint: 'Needed for PDFs you can search, copy text from and click links in. Only what can be seen on the page is kept, and it stays in this browser with the capture.', type: 'check' },
       { key: 'settleDelay', label: 'Pause after each scroll step', hint: 'Raise this for pages that animate or load content as you scroll. Lower is faster.', type: 'number', min: 0, max: 5000, step: 50, unit: 'ms' },
       { key: 'maxCaptureSeconds', label: 'Longest time one capture may take', type: 'number', min: 5, max: 1800, step: 5, unit: 'seconds' },

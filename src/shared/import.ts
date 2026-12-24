@@ -25,6 +25,22 @@ export function importTitle(fileName: string, pasted = false): string {
 /** Whether a file is worth trying to read as a picture. One with no type at all gets the benefit of the doubt. */
 export const looksLikeImage = (file: { type: string }) => file.type === '' || file.type.startsWith('image/');
 
+/**
+ * What a drop without a file in it was meant to bring, going by what came with it. A picture
+ * dragged from a web page often comes as its address alone. 'inline' is a picture whose address
+ * holds all of it, so it can be opened; 'online' is one that would have to be fetched.
+ */
+export function droppedPicture(list: string, html: string): { kind: 'inline'; url: string } | { kind: 'online' | 'link' | 'nothing' } {
+  const url = list.split(/\r?\n/).find((l) => l && !l.startsWith('#'))?.trim() ?? '';
+  if (/^data:image\//i.test(url)) return { kind: 'inline', url };
+  // A picture inside a link brings the link's address, and its own only in the piece of page that comes along.
+  const src = /<img\b[^>]*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(html);
+  const own = (src?.[1] ?? src?.[2] ?? '').trim();
+  if (/^data:image\//i.test(own)) return { kind: 'inline', url: own };
+  if (src || /^[^?#]*\.(png|jpe?g|webp|gif|bmp|avif)([?#]|$)/i.test(url)) return { kind: 'online' };
+  return { kind: url ? 'link' : 'nothing' };
+}
+
 /** True when any pixel of the canvas lets what is behind it show through. */
 function seeThrough(ctx: OffscreenCanvasRenderingContext2D, w: number, h: number): boolean {
   const rows = Math.max(1, Math.floor(4_000_000 / w));
@@ -42,6 +58,9 @@ export async function importImage(file: Blob, title: string): Promise<CaptureRec
     // Photos are stored as the camera was held, with a note in the file on how to turn them: follow it.
     bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
   } catch {
+    // A file that is gone or still being written (a screenshot dragged off the corner of the screen) is not a wrong kind of file.
+    const there = await file.slice(0, 1).arrayBuffer().then(() => true, () => false);
+    if (!there) throw new CannotOpen('The browser could not read this file. It may have been moved, or not be fully saved yet. Save it to a folder first, then open it from there.');
     throw new CannotOpen(`PelaShot could not read this file as a picture. It opens ${IMAGE_KINDS} files.`);
   }
   const id = newId();

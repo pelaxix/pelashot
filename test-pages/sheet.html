@@ -1,0 +1,23 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Budget - Sheets on the web</title>
+<!--
+  A page built the way office suites show a sheet on the web: the page itself is a thin bar and a
+  frame, the frame belongs to another address, and the sheet inside it is drawn by a script that
+  only ever draws the cells on screen. Nothing here scrolls as far as the browser is concerned.
+  The parts after the ? are handed on to the sheet (see sheet-frame.html).
+-->
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; font: 13px system-ui, sans-serif; }
+  #suite { height: 48px; box-sizing: border-box; background: #185c37; color: #fff; display: flex; align-items: center; gap: 14px; padding: 0 16px; }
+  #suite b { font-size: 15px; } #suite .who { margin-left: auto; width: 30px; height: 30px; border-radius: 50%; background: #f8df8d; }
+  iframe { display: block; border: 0; width: 100%; height: calc(100% - 48px); }
+</style></head>
+<body>
+<div id="suite"><b>Sheets</b><span>Budget</span><span class="who"></span></div>
+<iframe id="app" title="Sheet"></iframe>
+<script>
+  // The same server under its other name, which makes the frame a page from another site.
+  const other = location.hostname === 'localhost' ? '127.0.0.1' : 'localhost';
+  document.getElementById('app').src = `http://${other}:${location.port}/sheet-frame.html${location.search}`;
+</script>
+</body></html>

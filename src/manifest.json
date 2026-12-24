@@ -11,6 +11,7 @@
   "permissions": ["activeTab", "scripting", "storage", "unlimitedStorage", "downloads", "contextMenus", "offscreen"],
   "optional_permissions": ["tabs"],
   "optional_host_permissions": ["<all_urls>"],
+  "content_security_policy": { "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'" },
   "commands": {
     "capture-full": { "suggested_key": { "default": "Alt+Shift+F" }, "description": "Capture full page" },
     "capture-visible": { "suggested_key": { "default": "Alt+Shift+V" }, "description": "Capture visible area" },

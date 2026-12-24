@@ -189,6 +189,33 @@ describe('opening an image', () => {
     expect(shot.px(150, 100)).toEqual([10, 120, 200]);
   });
 
+  it('deals with a picture dragged from a web page, which may come as no more than its address', async () => {
+    const dragged = async (p: Page, url: string, html: string) => {
+      const cdp = await p.createCDPSession();
+      const data = { items: [{ mimeType: 'text/uri-list', data: url }, { mimeType: 'text/html', data: html }], dragOperationsMask: 1 };
+      for (const type of ['dragEnter', 'dragOver', 'drop'] as const) await cdp.send('Input.dispatchDragEvent', { type, x: 500, y: 300, data });
+      await cdp.detach();
+    };
+    await openScreen();
+    const tabs = (await ext.browser.pages()).length, before = (await ext.captures()).length;
+    const online = `${server.url}/img?c=3`;
+    await dragged(page, online, `<img src="${online}">`);
+    await page.waitForFunction(() => document.getElementById('importMsg')!.textContent !== '');
+    expect(await message()).toBe('The browser passed on only the address of that picture, and PelaShot does not go online to get it. Right-click the picture on its page, choose Copy image, then press Ctrl+V here.');
+    await dragged(page, 'https://a.example/page', '<a href="https://a.example/page">words</a>');
+    await page.waitForFunction(() => document.getElementById('importMsg')!.textContent!.startsWith('That is not a picture'));
+    await wait(700);
+    // The browser has not opened any of it in a tab of its own, and nothing was kept.
+    expect((await ext.browser.pages()).length).toBe(tabs);
+    expect((await ext.captures()).length).toBe(before);
+    // A small picture whose address holds all of it opens like a file.
+    const whole = `data:image/png;base64,${png(60, 40, () => [10, 120, 200, 255]).toString('base64')}`;
+    await dragged(page, whole, `<img src="${whole}">`);
+    const shot = await ext.read(await opened());
+    expect(shot.record).toMatchObject({ mode: 'image', title: 'Image', width: 60, height: 40 });
+    expect(shot.px(30, 20)).toEqual([10, 120, 200]);
+  });
+
   it('turns a phone photo the right way up and keeps nothing of the file but its pixels', async () => {
     // A JPEG stored on its side, with a note in the file (as phones write) saying how to turn it.
     const b64 = await ext.driver.evaluate(async () => {
@@ -335,6 +362,8 @@ describe('opening an image', () => {
     const taken = await page.evaluate(() => {
       const chip = document.getElementById('dragchip')!;
       const data = new DataTransfer();
+      // In a real drag the browser puts the picture in.
+      data.items.add(new File(['x'], 'out.png', { type: 'image/png' }));
       chip.dispatchEvent(new DragEvent('dragstart', { dataTransfer: data, bubbles: true, cancelable: true }));
       const over = new DragEvent('dragover', { dataTransfer: data, bubbles: true, cancelable: true });
       document.body.dispatchEvent(over);

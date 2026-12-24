@@ -138,14 +138,14 @@ describe('capture modes', () => {
     const size = await page.evaluate(() => ({ w: innerWidth, h: innerHeight }));
     const shot = await ext.capture(tabId, 'full');
     expect([shot.width, shot.height]).toEqual([size.w, size.h]);
-    expect([shot.record.mode, shot.record.notice]).toEqual(['visible', 'This is the browser\'s PDF viewer. Extensions cannot scroll it or mark things in it, so PelaShot captured the visible area.']);
+    expect([shot.record.mode, shot.record.notice]).toEqual(['visible', 'The browser does not let extensions scroll its PDF viewer or mark things in it, so PelaShot captured the visible area. To get more than what is on the screen, choose Follow my scrolling in the menu and scroll the page yourself.']);
     // Nothing in the viewer can be pointed at, so an element asked for there is cut out in the editor instead.
     const t0 = Date.now();
     const opened = ext.browser.waitForTarget((t) => t.url().includes('/editor.html?id='), { timeout: 30000 });
     await ext.start(tabId, 'element', { quiet: false });
     const editor = (await (await opened).page())!;
     await editor.waitForFunction(() => (window as any).pelashotEditor?.tool === 'crop', { timeout: 15000 });
-    expect(await editor.$eval('#notice', (e) => e.textContent)).toBe('This is the browser\'s PDF viewer. Extensions cannot scroll it or mark things in it, so PelaShot captured the visible area. Drag on the picture to mark the part you want, then choose Apply crop.');
+    expect(await editor.$eval('#notice', (e) => e.textContent)).toBe('The browser does not let extensions scroll its PDF viewer or mark things in it, so PelaShot captured the visible area. Drag on the picture to mark the part you want, then choose Apply crop.');
     expect((await ext.latest(t0)).record.mode).toBe('visible');
     expect(await page.evaluate(() => document.querySelectorAll('[data-pelashot-ui]').length)).toBe(0);
     await editor.close();

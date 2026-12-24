@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { importTitle, looksLikeImage } from '../../src/shared/import';
+import { droppedPicture, importTitle, looksLikeImage } from '../../src/shared/import';
 import { fileNames } from '../../src/shared/save';
 import { DEFAULTS } from '../../src/shared/settings';
 import type { CaptureRecord } from '../../src/shared/types';
@@ -30,6 +30,22 @@ describe('looksLikeImage', () => {
   it('tries pictures and files of no known kind, and nothing else', () => {
     expect(['image/png', 'image/jpeg', 'image/x-unknown', ''].map((type) => looksLikeImage({ type }))).toEqual([true, true, true, true]);
     expect(['text/plain', 'application/pdf', 'video/mp4', 'text/html'].map((type) => looksLikeImage({ type }))).toEqual([false, false, false, false]);
+  });
+});
+
+describe('droppedPicture', () => {
+  const inline = 'data:image/png;base64,AAAA';
+  it('finds a picture whose address holds all of it', () => {
+    expect(droppedPicture(inline, '')).toEqual({ kind: 'inline', url: inline });
+    // Inside a link the address that comes along is the link's.
+    expect(droppedPicture('https://a.example/page', `<a href="https://a.example/page"><img alt="x" src="${inline}"></a>`)).toEqual({ kind: 'inline', url: inline });
+  });
+  it('knows a picture that is only an address from a plain link', () => {
+    expect(droppedPicture('https://a.example/p?id=4', '<img src="https://a.example/p?id=4">').kind).toBe('online');
+    expect(droppedPicture('# a note\r\nhttps://a.example/cat.JPG?w=200', '').kind).toBe('online');
+    expect(droppedPicture('https://a.example/page', '<a href="https://a.example/page">words</a>').kind).toBe('link');
+    expect(droppedPicture('https://a.example/?u=cat.png', '').kind).toBe('link');
+    expect(droppedPicture('', '').kind).toBe('nothing');
   });
 });
 

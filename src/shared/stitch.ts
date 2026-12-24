@@ -1,6 +1,6 @@
 // Paints captured frames into the final image, split into tiles when it is too large for one canvas.
 import { getFrame, putTile } from './db';
-import { tileLayout, toPixelOps } from './plan';
+import { HAIRLINE, tileLayout, toPixelOps } from './plan';
 import type { DrawOp, TileInfo } from './types';
 
 export interface StitchJob { captureId: string; ops: DrawOp[]; scale: number; size: { w: number; h: number } }
@@ -34,6 +34,8 @@ export async function stitch(job: StitchJob): Promise<StitchResult> {
   const height = Math.max(1, Math.round(job.size.h * job.scale));
   const tiles = tileLayout(width, height, side, area);
   const ops = toPixelOps(job.ops, job.scale);
+  // How many pixels a frame may be short of its strip by rounding alone.
+  const short = Math.ceil(HAIRLINE * job.scale) + 1;
   const cache = new Map<number, ImageBitmap>();
   const bitmap = async (index: number) => {
     let b = cache.get(index);
@@ -60,7 +62,16 @@ export async function stitch(job: StitchJob): Promise<StitchResult> {
       const img = await bitmap(o.frame);
       const w = Math.min(o.w, img.width - o.sx);
       const h = Math.min(o.h, img.height - o.sy);
-      if (w > 0 && h > 0) ctx.drawImage(img, o.sx, o.sy, w, h, o.dx, o.dy - t.y, w, h);
+      if (w <= 0 || h <= 0) continue;
+      const x = o.dx, y = o.dy - t.y;
+      ctx.drawImage(img, o.sx, o.sy, w, h, x, y, w, h);
+      // At odd zoom levels the window is not a whole number of pixels, and a frame can be a pixel
+      // short of its strip. Its last row or column is repeated there, or the white behind would
+      // show as a line across the picture.
+      const right = o.w - w, below = o.h - h;
+      if (below > 0 && below <= short) ctx.drawImage(img, o.sx, o.sy + h - 1, w, 1, x, y + h, w, below);
+      if (right > 0 && right <= short) ctx.drawImage(img, o.sx + w - 1, o.sy, 1, h, x + w, y, right, h);
+      if (below > 0 && below <= short && right > 0 && right <= short) ctx.drawImage(img, o.sx + w - 1, o.sy + h - 1, 1, 1, x + w, y + h, right, below);
     }
     const blob = await canvas.convertToBlob({ type: 'image/png' });
     bytes += blob.size;

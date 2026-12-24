@@ -13,11 +13,14 @@ The popular screenshot extensions put basic features like full page capture to P
 - **Full page** capture that scrolls and stitches long pages, including sticky headers and lazy loaded content
 - **Visible area**, **region** (drag past the bottom edge to keep scrolling) and **element** capture
 - Inner **scroll areas**, **endless** pages and **all tabs** in a window
+- **Follow my scrolling** for pages that cannot be scrolled from outside, such as Excel or Google Sheets on the web and PDFs: you scroll, PelaShot joins the pictures into one
 - **Capture a list of pages**: paste addresses, get one file per page or one combined PDF
 - **Open an image** from a file, the clipboard (Ctrl+V) or drag and drop, and edit it like a capture
 - **Delayed capture** (3, 5 or 10 seconds) for menus and hover states
 - **Editor**: arrows, lines, boxes, circles, pen, highlighter, text, numbered steps, emoji stamps, blur, pixelate, black-out, crop and resize
 - **Save** as PNG, JPEG, WebP or **searchable PDF** (A4, A3, Letter, Legal, landscape, custom or one long page; text is selectable and links work), copy, print, drag and drop, or save straight into a folder you pick
+- **Read the text from the picture** for captures that come without page text, such as a spreadsheet on the web: the words are read on your computer and make the PDF searchable (English)
+- **Sharper full page captures**, a switch in Settings: the page is zoomed in while it is captured, for up to four times the pixels in every letter
 - A short **welcome page** after install, also under "How it works" in the menu
 - **History** of recent captures, kept on your computer until you delete them
 - Right click menu and keyboard shortcuts
@@ -63,6 +66,7 @@ Needs a current LTS version of Node.js.
 - `src/content.ts` injected on demand: measures, scrolls, hides and restores, pickers, progress
 - `src/pages/` offscreen stitcher, popup, editor, history, settings
 - `src/shared/` geometry, stitching, storage, file names, settings, PDF
+- `src/ocr/` the worker that reads words off a picture with the bundled Tesseract engine
 - `test-pages/` local pages that reproduce the tricky cases
 - `tests/` unit and end to end tests
 
@@ -72,4 +76,4 @@ Bug reports and pull requests are welcome. For a capture bug, please include the
 
 ## License
 
-[MIT](LICENSE). Bundled open source libraries are listed with their licenses in `licenses.txt`, and the Nunito font is under the SIL Open Font License (`fonts/OFL.txt`).
+[MIT](LICENSE). Bundled open source libraries are listed with their licenses in `licenses.txt`, among them the Tesseract engine and its English data (Apache-2.0), and the Nunito font is under the SIL Open Font License (`fonts/OFL.txt`).

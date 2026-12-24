@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Garden club numbers</title>
+<!--
+  A page for the text reader, which finds words in a picture. It has what a screenshot has and a
+  scan has not: a heading, plain paragraphs, a table with a dark header row and tinted cells, and
+  a sheet that a script draws on a canvas, so the page gives none of its words as text. The words
+  of the sheet are kept in window.drawn, each with where it was drawn, for a test to compare.
+-->
+<style>
+  html { background: #fff; }
+  body { margin: 0; width: 1000px; font: 16px/1.5 Arial, Helvetica, sans-serif; color: #1c1c1c; }
+  main { padding: 28px 40px 40px; }
+  h1 { font-size: 30px; margin: 0 0 14px; }
+  h2 { font-size: 19px; margin: 30px 0 10px; }
+  p { margin: 0 0 12px; }
+  table { border-collapse: collapse; width: 100%; font-size: 15px; }
+  th { background: #27405e; color: #fff; text-align: left; padding: 8px 12px; font-weight: 700; }
+  td { padding: 7px 12px; border: 1px solid #c9cfd8; }
+  td.good { background: #d9f0d3; color: #1e5c1e; }
+  td.late { background: #f8d7da; color: #8a1c25; }
+  tr.total td { background: #eef1f6; font-weight: 700; }
+  canvas { display: block; border: 1px solid #c9cfd8; }
+  footer { margin-top: 26px; font-size: 12px; color: #6d6d6d; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Garden club numbers</h1>
+  <p>Twelve members met in the village hall on Thursday evening. The treasurer opened with last season, which ended with a small surplus after the seed order and the hire of the marquee were paid.</p>
+  <p>Nobody wanted the plant sale moved again, so it stays on the second Saturday of May. Volunteers for the tea table should write their names on the list by the door before they leave.</p>
+
+  <h2>Payments this season</h2>
+  <table id="payments">
+    <tr><th>Member</th><th>Plot</th><th>Paid on</th><th>Amount</th><th>Status</th></tr>
+    <tr><td>Harriet Lowe</td><td>North border</td><td>3 March</td><td>42.50</td><td class="good">Settled</td></tr>
+    <tr><td>Desmond Achebe</td><td>Greenhouse bench</td><td>11 March</td><td>18.00</td><td class="good">Settled</td></tr>
+    <tr><td>Priya Raman</td><td>Orchard corner</td><td>29 April</td><td>63.75</td><td class="late">Overdue</td></tr>
+    <tr><td>Tomasz Wolny</td><td>Herb spiral</td><td>2 May</td><td>27.20</td><td class="good">Settled</td></tr>
+    <tr class="total"><td>Total</td><td></td><td></td><td>151.45</td><td></td></tr>
+  </table>
+
+  <h2>Planting sheet</h2>
+  <canvas id="sheet" width="918" height="410"></canvas>
+
+  <h2>Before the next meeting</h2>
+  <p>Bring gloves, labels and a flask. The compost bays are turned on the first dry morning, and whoever borrowed the long ladder is kindly asked to return it to the shed.</p>
+  <footer>Minutes taken by the secretary and read back at the close of the meeting. Earlier ones are in the <a id="archive" href="https://example.com/garden/archive">archive</a>.</footer>
+</main>
+<script>
+  // The sheet: a grid with a tinted header row, drawn cell by cell the way a sheet app draws.
+  const HEAD = ['Bed', 'Crop', 'Sown', 'Spacing', 'Keeper', 'Remarks'];
+  const ROWS = [
+    ['Alder', 'Beetroot', 'April', 'hand', 'Gwen', 'thin after rain'],
+    ['Birch', 'Carrots', 'March', 'span', 'Colin', 'cover against fly'],
+    ['Cedar', 'Parsnips', 'February', 'foot', 'Maeve', 'slow to show'],
+    ['Dogwood', 'Runner beans', 'May', 'stride', 'Rashid', 'needs canes'],
+    ['Elder', 'Spinach', 'August', 'palm', 'Ingrid', 'second sowing'],
+    ['Fennel', 'Leeks', 'January', 'cubit', 'Bertram', 'transplant in June'],
+    ['Gorse', 'Pumpkins', 'June', 'yard', 'Odette', 'water every evening'],
+    ['Hazel', 'Garlic', 'October', 'thumb', 'Wilfred', 'lift when yellow'],
+    ['Ivy', 'Radishes', 'July', 'inch', 'Noreen', 'ready in a month'],
+  ];
+  const COLS = [110, 170, 120, 110, 130, 278];
+  const ROW = 41;
+  const canvas = document.getElementById('sheet');
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#e3ecf7';
+  ctx.fillRect(0, 0, canvas.width, ROW);
+  ctx.strokeStyle = '#c3c9d2';
+  ctx.lineWidth = 1;
+  ctx.textBaseline = 'middle';
+  window.drawn = [];
+  const box = canvas.getBoundingClientRect();
+  const sheetLeft = box.left + canvas.clientLeft + window.scrollX, sheetTop = box.top + canvas.clientTop + window.scrollY;
+  [HEAD, ...ROWS].forEach((cells, r) => {
+    let x = 0;
+    cells.forEach((cell, c) => {
+      ctx.strokeRect(x + 0.5, r * ROW + 0.5, COLS[c], ROW);
+      ctx.font = `${r ? 400 : 700} 15px Arial, Helvetica, sans-serif`;
+      ctx.fillStyle = r ? '#1c1c1c' : '#1b365d';
+      let at = x + 12;
+      // One word at a time, so that each can be noted with its own place.
+      for (const word of cell.split(' ')) {
+        ctx.fillText(word, at, r * ROW + ROW / 2 + 1);
+        const width = ctx.measureText(word).width;
+        window.drawn.push([sheetLeft + at, sheetTop + r * ROW + ROW / 2 - 9, width, 18, word]);
+        at += width + ctx.measureText(' ').width;
+      }
+      x += COLS[c];
+    });
+  });
+</script>
+</body>
+</html>

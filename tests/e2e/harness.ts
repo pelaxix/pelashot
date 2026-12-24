@@ -4,7 +4,7 @@ import http from 'node:http';
 import { readFileSync, existsSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import puppeteer, { type Browser, type Page, type Target } from 'puppeteer-core';
+import puppeteer, { type Browser, type Page, type Target, type WebWorker } from 'puppeteer-core';
 import { PNG } from 'pngjs';
 import type { TextLayer } from '../../src/shared/textlayer';
 
@@ -31,10 +31,39 @@ function blankPdf(pages: number): string {
   return `${out}xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${at.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}trailer<</Size ${objs.length + 1}/Root 1 0 R>>\nstartxref\n${xref}\n%%EOF`;
 }
 
+/**
+ * A PDF with something on every page: lines of grey bars of many lengths, as text is, and no two
+ * lines alike. For following a PDF while it is scrolled, which needs things to go by.
+ */
+function markedPdf(pages: number): string {
+  let seed = 17;
+  const next = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 2 ** 32; };
+  const objs = ['<</Type/Catalog/Pages 2 0 R>>', `<</Type/Pages/Kids[${Array.from({ length: pages }, (_, i) => `${3 + i * 2} 0 R`).join(' ')}]/Count ${pages}>>`];
+  for (let i = 0; i < pages; i++) {
+    let draw = '';
+    for (let line = 0; line < 30; line++) {
+      const y = 752 - line * 24;
+      let x = 44;
+      while (x < 520) {
+        const w = 12 + Math.floor(next() * 70), g = (0.1 + next() * 0.5).toFixed(2);
+        draw += `${g} ${g} ${g} rg ${x} ${y} ${Math.min(w, 556 - x)} 9 re f\n`;
+        x += w + 8;
+      }
+    }
+    objs.push(`<</Type/Page/Parent 2 0 R/MediaBox[0 0 600 800]/Contents ${4 + i * 2} 0 R>>`, `<</Length ${draw.length}>>stream\n${draw}endstream`);
+  }
+  let out = '%PDF-1.4\n';
+  const at: number[] = [];
+  objs.forEach((o, i) => { at.push(out.length); out += `${i + 1} 0 obj${o}endobj\n`; });
+  const xref = out.length;
+  return `${out}xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${at.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}trailer<</Size ${objs.length + 1}/Root 1 0 R>>\nstartxref\n${xref}\n%%EOF`;
+}
+
 export function startServer(): Promise<{ url: string; close: () => void }> {
   const server = http.createServer((req, res) => {
     const u = new URL(req.url ?? '/', 'http://x');
     if (u.pathname === '/doc.pdf') { res.writeHead(200, { 'content-type': 'application/pdf' }); res.end(blankPdf(4)); return; }
+    if (u.pathname === '/marks.pdf') { res.writeHead(200, { 'content-type': 'application/pdf' }); res.end(markedPdf(4)); return; }
     if (u.pathname === '/img') {
       const body = solidPng(bandColor(Number(u.searchParams.get('c') ?? 0)));
       setTimeout(() => { res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'no-store' }); res.end(body); }, Number(u.searchParams.get('delay') ?? 0));
@@ -70,6 +99,21 @@ export class Ext {
     const out = this.errors;
     this.errors = [];
     return out;
+  }
+
+  /**
+   * A worker that an extension page started (the text reader runs in some). Its errors and its
+   * requests count like the page's own.
+   */
+  private watchWorker(worker: WebWorker, owner: string): void {
+    if (!worker.url().startsWith('chrome-extension://')) return;
+    const s = worker.client;
+    const where = `a worker (${worker.url().split('/').pop()}) of ${owner}`;
+    s.on('Runtime.exceptionThrown', (e) => this.errors.push(`[exception in ${where}] ${String(e.exceptionDetails.exception?.description ?? e.exceptionDetails.text)}`));
+    s.on('Runtime.consoleAPICalled', (e) => { if (e.type === 'error') this.errors.push(`[console.error in ${where}] ${e.args.map((a) => a.value ?? a.description ?? '').join(' ')}`); });
+    s.on('Network.requestWillBeSent', (e) => { if (/^(https?|wss?|ftp):/i.test(e.request.url)) this.requests.push(`${e.request.method} ${e.request.url} from ${where}`); });
+    s.on('Network.webSocketCreated', (e) => this.requests.push(`WebSocket ${e.url} from ${where}`));
+    void s.send('Network.enable').catch(() => {});
   }
 
   private watch(target: Target): void {
@@ -117,6 +161,8 @@ export class Ext {
           };
           await page?.evaluateOnNewDocument(hook);
           await page?.evaluate(hook).catch(() => {});
+          page?.on('workercreated', (worker) => this.watchWorker(worker, target.url()));
+          for (const worker of page?.workers() ?? []) this.watchWorker(worker, target.url());
         }
       } catch { /* the target went away before we could attach */ }
     })();

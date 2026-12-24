@@ -4,19 +4,25 @@
   body { width: 284px; padding: 0 8px 10px; }
   #brand { margin: 0 -8px 8px; padding: 10px 14px 10px 16px; border-bottom-left-radius: 22px; }
   #brand img { width: 24px; height: 24px; } #brand .name { font-size: 18px; }
-  .mode, .more { display: flex; width: 100%; align-items: center; gap: 11px; text-align: left; border: 0; background: none; color: var(--text); padding: 8px 12px; border-radius: 999px; font-weight: 500; }
+  .mode, .more { display: flex; width: 100%; align-items: center; gap: 11px; text-align: left; border: 0; background: none; color: var(--text); padding: 6px 12px; border-radius: 999px; font-weight: 500; }
   .mode:hover, .mode:focus-visible, .more:hover, .more:focus-visible { background: var(--hover); outline: none; }
   .mode:disabled, .mode:disabled:hover { background: none; }
-  #note { margin: 0 2px 8px; padding: 9px 12px; border-radius: 14px; background: var(--soft); color: var(--soft-text); font-size: 12.5px; line-height: 1.4; font-weight: 600; }
+  #note { margin: 0 2px 8px; padding: 8px 12px; border-radius: 14px; background: var(--soft); color: var(--soft-text); font-size: 12.5px; line-height: 1.4; font-weight: 600; }
   .mode b, .more b { font-weight: 800; flex: 1; } .mode kbd { font: 600 11px "Nunito", system-ui, sans-serif; color: var(--muted); }
   .mode svg, .more svg { width: 19px; height: 19px; flex: none; stroke: var(--accent); fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-  hr { border: 0; border-top: 1px solid var(--line); margin: 6px 4px; }
-  .row { display: flex; align-items: center; gap: 8px; padding: 4px 12px; } .row label { flex: 1; font-weight: 700; }
+  hr { border: 0; border-top: 1px solid var(--line); margin: 5px 4px; }
+  .row { display: flex; align-items: center; gap: 8px; padding: 3px 12px; } .row label { flex: 1; font-weight: 700; }
   .links { display: flex; gap: 16px; padding: 8px 12px 2px; } #msg { padding: 4px 12px; }
+  #follow { padding: 2px 8px 2px; } #follow h2 { font-size: 16px; margin: 4px 0 6px; } #follow p { margin: 0 0 8px; line-height: 1.4; }
+  #follow ol { margin: 0 0 12px; padding-left: 20px; line-height: 1.4; } #follow li { margin-bottom: 6px; padding-left: 2px; } #follow li::marker { font-weight: 800; color: var(--accent); }
+  #follow .go { display: flex; gap: 8px; } #follow .go button { padding: 7px 18px; }
+  #follow-status { font-weight: 800; font-size: 14.5px; color: var(--heading); } #follow-status.lost { color: var(--danger); } #follow-status.gap { color: #b45309; }
+  #follow #follow-note { margin: 12px 0 0; font-size: 12.5px; }
 </style></head>
-<body><div id="brand" class="band"><img src="icons/icon48.png" alt=""><span class="name">PelaShot</span></div><div id="note" role="note" hidden></div><div id="modes"></div><hr>
+<body><div id="brand" class="band"><img src="icons/icon48.png" alt=""><span class="name">PelaShot</span></div><div id="menu"><div id="note" role="note" hidden></div><div id="modes"></div><hr>
 <div class="row"><label for="delay">Delay</label><select id="delay"><option value="0">None</option><option value="3">3 seconds</option><option value="5">5 seconds</option><option value="10">10 seconds</option></select></div>
 <div class="muted" id="msg" hidden></div>
 <hr><div id="more"></div>
-<div class="links"><a href="history.html" target="_blank">History</a><a href="options.html" target="_blank">Settings</a><a href="welcome.html" target="_blank">How it works</a></div>
+<div class="links"><a href="history.html" target="_blank">History</a><a href="options.html" target="_blank">Settings</a><a href="welcome.html" target="_blank">How it works</a></div></div>
+<div id="follow" hidden><h2 id="follow-title">Follow my scrolling</h2><div id="follow-how"><p id="follow-intro"></p><ol id="follow-steps"></ol></div><p id="follow-status" role="status" hidden></p><p id="follow-hint" hidden></p><div class="go"><button class="primary" id="follow-start">Start</button><button class="primary" id="follow-done" hidden>Done</button><button id="follow-back">Back</button></div><p class="muted" id="follow-note"></p></div>
 <script type="module" src="popup.js"></script></body></html>

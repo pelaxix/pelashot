@@ -7,7 +7,7 @@ import { applyTheme, formatBytes, h, toast } from '../shared/ui';
 import { setupImport } from './open-image';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const MODES: Record<string, string> = { full: 'Full page', visible: 'Visible area', region: 'Region', element: 'Element', scrollarea: 'Scroll area', infinite: 'Endless page', image: 'Opened image' };
+const MODES: Record<string, string> = { full: 'Full page', visible: 'Visible area', region: 'Region', element: 'Element', scrollarea: 'Scroll area', follow: 'Followed scrolling', infinite: 'Endless page', image: 'Opened image' };
 let all: CaptureRecord[] = [];
 const selected = new Set<string>();
 const urls = new Map<string, string>();

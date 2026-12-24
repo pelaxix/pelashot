@@ -14,6 +14,8 @@ export interface Settings {
   hideFixed: boolean;
   footerAtBottom: boolean;
   hideScrollbars: boolean;
+  /** Zoom the page in while a full page is captured, so letters get more pixels (see shared/sharper.ts). */
+  sharper: boolean;
   /** Keep the page's words and links with each capture, for searchable PDFs. */
   captureText: boolean;
   retentionDays: number;
@@ -51,6 +53,7 @@ export const DEFAULTS: Settings = {
   hideFixed: true,
   footerAtBottom: true,
   hideScrollbars: true,
+  sharper: false,
   captureText: true,
   retentionDays: 0,
   theme: 'light',

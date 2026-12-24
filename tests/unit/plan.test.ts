@@ -148,3 +148,15 @@ describe('toPixelOps', () => {
     }
   });
 });
+
+describe('rows that miss each other by a rounding', () => {
+  const view = { x: 0, y: 0, w: 100, h: 50 };
+  const heights = (second: number) => {
+    const ops = gridOps([{ x: 0, y: 0, row: 0, col: 0 }, { x: 0, y: second, row: 1, col: 0 }], view, { x: 0, y: 0, w: 100, h: second + 50 });
+    return ops.map((o) => [o.dy, o.sh]);
+  };
+  it('stretches the upper row over a sliver, and leaves a real gap alone', () => {
+    expect(heights(50.8)).toEqual([[0, 50.8], [50.8, 50]]);
+    expect(heights(60)).toEqual([[0, 50], [60, 50]]);
+  });
+});

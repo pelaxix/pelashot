@@ -7,6 +7,7 @@ export const MODE_ICONS: Record<string, string> = {
   region: '<path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4"/>',
   element: '<rect x="3" y="3" width="14" height="14" rx="1.5" stroke-dasharray="3 2"/><rect x="6.5" y="6.5" width="7" height="7"/>',
   scrollarea: '<rect x="3" y="3" width="14" height="14" rx="1.5"/><path d="M10 6v8M7.5 8.5 10 6l2.5 2.5M7.5 11.5 10 14l2.5-2.5"/>',
+  follow: '<rect x="6" y="1.8" width="8" height="12" rx="4"/><path d="M10 4.6v2.6M6.8 16 10 18.6l3.2-2.6"/>',
   infinite: '<path d="M10 3v12M5.5 10.5 10 15l4.5-4.5M4 18h12"/>',
   alltabs: '<rect x="2" y="6" width="12" height="11" rx="1.5"/><path d="M6 6V3h12v11h-4"/>',
 };
@@ -26,6 +27,7 @@ export const MODE_ITEMS: ModeItem[] = [
   { mode: 'region', label: 'Region', about: 'Drag a box around the part you want. Drag past the bottom edge and the page scrolls with you.' },
   { mode: 'element', label: 'Element', about: 'Point at one part of the page, such as a table, a picture or a comment, and click. The up and down arrow keys pick a larger or a smaller part.' },
   { mode: 'scrollarea', label: 'Pick scroll area', about: 'For pages where only a panel scrolls, such as a mail list or a chat. Click the panel and everything in it is captured, not just the part that shows.' },
+  { mode: 'follow', label: 'Follow my scrolling', about: 'For pages PelaShot cannot scroll for you: Excel or Google Sheets on the web, a PDF, a page shown inside another page. You scroll, PelaShot takes pictures as you go and joins them into one. Press Done when you have reached the end.' },
   { mode: 'full', label: 'Endless page', opts: { infinite: true }, about: 'For feeds that load more as you scroll. PelaShot keeps loading until it reaches the height or the time set in Settings, then captures it all.' },
   { mode: 'alltabs', label: 'All tabs in this window', about: 'Every tab in the window, one after another, saved as separate files or as one PDF.' },
 ];

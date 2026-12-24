@@ -132,15 +132,35 @@ describe('export and saving', () => {
   it('offers the image for dragging into other apps', async () => {
     await page.hover('#dragchip');
     await page.waitForFunction(() => document.querySelector('#dragchip span')?.textContent?.startsWith('Ready'), { timeout: 20000 });
-    const data = await page.evaluate(() => {
-      const dt = new DataTransfer();
-      document.getElementById('dragchip')!.dispatchEvent(new DragEvent('dragstart', { dataTransfer: dt, bubbles: true, cancelable: true }));
-      return { url: dt.getData('DownloadURL'), files: dt.files.length, type: dt.files[0]?.type, size: dt.files[0]?.size };
+    // A real press and move, because only then does the browser itself put the picture into the drag.
+    // What the browser puts in reaches other apps. A File added by a script would not, although
+    // it looks the same from inside the page, so where the picture comes from is checked as well.
+    await page.evaluate(() => {
+      window.addEventListener('dragstart', (e) => {
+        const dt = e.dataTransfer!, f = dt.files[0];
+        (window as any).dragged = { from: (e.target as HTMLElement).id, types: [...dt.types].sort(), url: dt.getData('DownloadURL'), files: dt.files.length, type: f?.type, bytes: f?.arrayBuffer().then((b) => b.byteLength) };
+      }, { once: true });
+      const real = DataTransferItemList.prototype.add;
+      (DataTransferItemList.prototype as any).add = function (...a: any[]) { (window as any).added = true; return (real as any).apply(this, a); };
     });
+    const cdp = await page.createCDPSession();
+    await cdp.send('Input.setInterceptDrags', { enabled: true });
+    const at = await page.$eval('#dragchip', (e) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width * 0.7, y: r.y + r.height / 2 }; });
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.down();
+    await page.mouse.move(at.x - 40, at.y - 40, { steps: 5 });
+    await page.waitForFunction('window.dragged');
+    const data = await page.evaluate(async () => { const d = (window as any).dragged; return { ...d, bytes: await d.bytes, added: !!(window as any).added }; });
+    await page.mouse.up();
+    await page.evaluate(() => document.getElementById('dragpicture')!.dispatchEvent(new DragEvent('dragend', { bubbles: true })));
+    await cdp.send('Input.setInterceptDrags', { enabled: false });
+    await cdp.detach();
+    expect(data).toMatchObject({ from: 'dragpicture', files: 1, type: 'image/png', added: false });
+    // The picture and its name for a folder, and no address of this page.
+    expect(data.types).toEqual(['Files', 'downloadurl']);
     expect(data.url).toMatch(/^image\/png:127\.0\.0\.1_[\d-]+_[\d-]+\.png:blob:chrome-extension:\/\//);
-    expect(data.files).toBe(1);
-    expect(data.type).toBe('image/png');
-    expect(data.size).toBeGreaterThan(1000);
+    const saved = Buffer.from((await page.evaluate(() => (window as any).pelashotEditor.exportBase64('png')))[0], 'base64');
+    expect(data.bytes).toBe(saved.length);
   });
 
   it('saves into a chosen folder without overwriting, from the editor and from instant save', async () => {

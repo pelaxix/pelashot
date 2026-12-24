@@ -33,16 +33,36 @@ export interface Base {
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 const FONT = '"Segoe UI", system-ui, -apple-system, Arial, sans-serif';
 
+/**
+ * Paints part of the picture. It is kept in tiles, and where two of them meet the seam is put on a
+ * whole pixel of the canvas: with the seam inside a pixel each tile may cover that pixel only in
+ * part, and what lies behind shows through as a thin light line across the picture.
+ */
 export function drawBase(ctx: Ctx, base: Base, sx: number, sy: number, sw: number, sh: number, dx: number, dy: number, dw: number, dh: number): void {
   const fx = dw / sw, fy = dh / sh;
+  const m = ctx.getTransform();
+  const upright = m.b === 0 && m.c === 0;
+  const across = (x: number) => x * m.a + m.e, down = (y: number) => y * m.d + m.f;
+  ctx.save();
+  // Placed in the canvas's own pixels, so that a whole pixel is exactly that.
+  if (upright) ctx.setTransform(1, 0, 0, 1, 0, 0);
   base.tiles.forEach((t, i) => {
     const y0 = Math.max(sy, t.y), y1 = Math.min(sy + sh, t.y + t.h);
     const x0 = Math.max(sx, 0), x1 = Math.min(sx + sw, t.w);
     if (y1 <= y0 || x1 <= x0) return;
     const bmp = base.bitmap(i);
     if (!bmp) return;
-    ctx.drawImage(bmp, x0, y0 - t.y, x1 - x0, y1 - y0, dx + (x0 - sx) * fx, dy + (y0 - sy) * fy, (x1 - x0) * fx, (y1 - y0) * fy);
+    let left = dx + (x0 - sx) * fx, right = dx + (x1 - sx) * fx;
+    let top = dy + (y0 - sy) * fy, bottom = dy + (y1 - sy) * fy;
+    if (upright) {
+      left = across(left); right = across(right); top = down(top); bottom = down(bottom);
+      if (i > 0 && y0 === t.y) top = Math.round(top);
+      if (i < base.tiles.length - 1 && y1 === t.y + t.h) bottom = Math.round(bottom);
+      if (bottom <= top) return;
+    }
+    ctx.drawImage(bmp, x0, y0 - t.y, x1 - x0, y1 - y0, left, top, right - left, bottom - top);
   });
+  ctx.restore();
 }
 
 export function contrast(color: string): string {

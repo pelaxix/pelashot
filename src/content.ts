@@ -2,6 +2,7 @@
 // restores pinned elements, and shows the progress overlay and the pickers. It never touches
 // image data: frames are captured by the service worker and stitched in an offscreen document.
 import { readingOrder, seeText, type Seen } from './pagetext';
+import { sharperFactor, type SharperLimits } from './shared/sharper';
 import { mapFrames, type FrameText, type TextLayer } from './shared/textlayer';
 import type { DrawOp, GotoResult, PageInfo, Rect, ShotReady } from './shared/types';
 
@@ -69,6 +70,7 @@ interface State {
   const HIDE = 'data-pelashot-hide';
   const STICKY = 'data-pelashot-sticky';
   const SHOWN = 'data-pelashot-shown';
+  const FLOWING = 'data-pelashot-flowing';
   const OWN = 'data-pelashot-ui';
   const STYLE_ID = 'pelashot-capture-style';
 
@@ -143,6 +145,28 @@ interface State {
     return best && bestArea >= vp.w * vp.h * 0.15 ? best : null;
   }
 
+  /**
+   * Whether most of what shows is something that does its own scrolling: a frame, which is a page
+   * of its own, or the canvas an app draws on (a spreadsheet, a map). Scrolling this page, or the
+   * panel `scroller` in it, cannot bring more of that into view. A frame or canvas that lies
+   * inside the panel does not count, because it moves along when the panel is scrolled.
+   */
+  function scrollsItself(scroller: HTMLElement | null): 'frame' | 'canvas' | undefined {
+    const vp = { w: window.innerWidth, h: window.innerHeight };
+    const half = vp.w * vp.h * 0.5;
+    let frame = 0, canvas = 0;
+    for (const el of document.querySelectorAll<HTMLElement>('iframe, frame, embed, object, canvas')) {
+      if (scroller?.contains(el)) continue;
+      const cs = getComputedStyle(el);
+      if (cs.visibility === 'hidden' || cs.display === 'none') continue;
+      const r = el.getBoundingClientRect();
+      const v = clipToViewport({ x: r.left, y: r.top, w: r.width, h: r.height }, vp);
+      // An app may draw on several canvases side by side, a frame stands on its own.
+      if (el.tagName === 'CANVAS') canvas += v.w * v.h; else frame = Math.max(frame, v.w * v.h);
+    }
+    return frame >= half ? 'frame' : canvas >= half ? 'canvas' : undefined;
+  }
+
   function scrollableAncestor(el: HTMLElement | null): HTMLElement | null {
     for (let p = el; p && p !== document.body && p !== docEl(); p = p.parentElement) if (canScroll(p)) return p;
     return null;
@@ -165,6 +189,27 @@ interface State {
     const s = state?.scroller;
     if (s) s.scrollTo({ left: x - (state?.offset.x ?? 0), top: y - (state?.offset.y ?? 0), behavior: 'instant' });
     else window.scrollTo({ left: x, top: y, behavior: 'instant' });
+  }
+
+  /**
+   * Where the page stands and how sharp it is shown, and by how much it could be zoomed in for a
+   * sharper capture. The width is asked of the browser's own rule for layouts by width, which
+   * knows it to a fraction of a pixel where innerWidth gives a whole number.
+   */
+  function standing(limits: SharperLimits): { x: number; y: number; dpr: number; factor: number } {
+    const here = { x: window.scrollX, y: window.scrollY, dpr: window.devicePixelRatio };
+    const r = root();
+    const vh = Math.max(1, window.innerHeight), vw = Math.max(1, window.innerWidth);
+    // The same questions a full page capture asks of the page before it starts.
+    const scrolls = windowScrolls();
+    const inner = scrolls ? null : findInnerScroller();
+    // An app that draws the page itself (a spreadsheet, a map) shows less of it when it is zoomed
+    // in, and nothing here can scroll the rest into view: it is captured as it is.
+    if (!scrolls && scrollsItself(inner)) return { ...here, factor: 1 };
+    const down = inner ? inner.scrollHeight / Math.max(1, inner.clientHeight) : Math.max(r.scrollHeight, vh) / vh;
+    const across = Math.max(1, Math.ceil((r.scrollWidth - 4) / vw));
+    const factor = sharperFactor({ wideEnough: (px) => window.matchMedia(`(min-width: ${px}px)`).matches, screens: down * across }, limits);
+    return { ...here, factor };
   }
 
   /** Waits for the pictures in view that are still loading. One that does not make it in time is not waited for again. */
@@ -247,14 +292,16 @@ interface State {
   // What is done to an element for the length of a capture. In the document itself an attribute
   // and one style sheet do it. That sheet does not reach inside shadow trees, so there the same
   // properties are set on the element directly and the values it had are kept, to be put back.
-  type Mark = 'hide' | 'sticky' | 'shown';
-  const ATTR: Record<Mark, string> = { hide: HIDE, sticky: STICKY, shown: SHOWN };
+  type Mark = 'hide' | 'sticky' | 'shown' | 'flowing';
+  const ATTR: Record<Mark, string> = { hide: HIDE, sticky: STICKY, shown: SHOWN, flowing: FLOWING };
   const RULES: Record<Mark, [string, string][]> = {
     hide: [['visibility', 'hidden'], ['opacity', '0'], ['pointer-events', 'none']],
     // A sticky element behaves like a normal one here, so it shows once, where it belongs.
     sticky: [['position', 'relative'], ['top', 'auto'], ['right', 'auto'], ['bottom', 'auto'], ['left', 'auto']],
     // Parts the browser would only lay out once they come near the window are laid out from the start, so the page keeps one length.
     shown: [['content-visibility', 'visible']],
+    // A page's colour gradient that stays with the window would start over in every frame, with a hard edge at each seam.
+    flowing: [['background-attachment', 'scroll']],
   };
   const forced = new Map<HTMLElement, Map<Mark, [string, string, string][]>>();
   /** The style attribute each of those elements had before a property was set here, or null when it had none. */
@@ -598,8 +645,9 @@ interface State {
     let kind: PageInfo['kind'] = 'grid';
     let scroller: HTMLElement | null = null;
     let elementCrop: HTMLElement | null = null;
+    let own: PageInfo['own'];
     if (opts.mode === 'full') {
-      if (!windowScrolls()) { scroller = findInnerScroller(); if (scroller) kind = 'inner'; }
+      if (!windowScrolls()) { scroller = findInnerScroller(); if (scroller) kind = 'inner'; own = scrollsItself(scroller); }
     } else if (opts.mode === 'scrollarea') {
       scroller = target && canScroll(target) ? target : scrollableAncestor(target);
       if (scroller) kind = 'inner';
@@ -609,6 +657,13 @@ interface State {
     }
     s.scroller = scroller;
     if (scroller) s.savedScroller = { x: scroller.scrollLeft, y: scroller.scrollTop };
+
+    // Only a plain gradient: a photo fixed behind the page would be blown up to the page's full length.
+    if (!scroller) for (const el of [docEl(), document.body]) {
+      if (!el) continue;
+      const cs = getComputedStyle(el);
+      if (/fixed/.test(cs.backgroundAttachment) && /gradient\(/.test(cs.backgroundImage) && !/url\(|image-set\(/.test(cs.backgroundImage)) mark(el, 'flowing');
+    }
 
     const vp = viewportSize(opts.hideScrollbars);
     if (scroller) {
@@ -647,7 +702,7 @@ interface State {
     if (!crop) crop = { x: 0, y: 0, w: total.w, h: total.h };
     const x = Math.max(0, crop.x), y = Math.max(0, crop.y);
     crop = { x, y, w: Math.min(crop.x + crop.w, total.w) - x, h: Math.min(crop.y + crop.h, total.h) - y };
-    return { kind, cap: { w: window.innerWidth, h: window.innerHeight }, view: s.view, total, crop, single: false, pos: position(), overlap: s.overlap };
+    return { kind, cap: { w: window.innerWidth, h: window.innerHeight }, view: s.view, total, crop, single: false, pos: position(), overlap: s.overlap, own };
   }
 
   /** Runs down the page once so lazy content loads, then returns to the top. */
@@ -1027,6 +1082,8 @@ interface State {
       // The built-in PDF viewer lets this script in, but shows the document in a part of the page no extension can reach.
       case 'ping': return { ok: true, pdf: document.contentType === 'application/pdf' };
       case 'metrics': return { w: window.innerWidth, h: window.innerHeight, dpr: window.devicePixelRatio };
+      case 'standing': return standing(msg.limits as SharperLimits);
+      case 'moveTo': window.scrollTo({ left: Number(msg.x) || 0, top: Number(msg.y) || 0, behavior: 'instant' }); return { ok: true };
       case 'prepare': return prepare(msg.opts as PrepareOpts);
       case 'goto': return goto(msg as never);
       case 'beforeShot': return beforeShot(Number(msg.frame) || 0, !!msg.text);

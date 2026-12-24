@@ -833,6 +833,10 @@ async function init(): Promise<void> {
   rec = found;
   store = new TileStore(rec.id, rec, 3);
   store.onload = draw;
+  store.onfail = () => {
+    $('notice').textContent = 'Part of this picture could not be loaded, so it shows as white. Reload this page to try again.';
+    $('notice').hidden = false;
+  };
   if (rec.edits) edits = { ...emptyEdits(), ...(rec.edits as Edits) };
   nextId = Math.max(0, ...edits.items.map((i) => i.id)) + 1;
   lastSnap = snap();

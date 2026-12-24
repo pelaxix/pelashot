@@ -32,6 +32,16 @@ function done<T>(r: IDBRequest<T>): Promise<T> {
 async function store(name: string, mode: IDBTransactionMode = 'readonly') {
   return (await openDb()).transaction(name, mode).objectStore(name);
 }
+/**
+ * Stores one record and waits until it is really kept. A write counts as accepted before its
+ * picture is on the disk, and a page that moves on at that moment can lose it, or a full disk
+ * can still refuse it.
+ */
+async function keep(name: string, record: unknown): Promise<void> {
+  const tx = (await openDb()).transaction(name, 'readwrite');
+  tx.objectStore(name).put(record);
+  await new Promise<void>((resolve, reject) => { tx.oncomplete = () => resolve(); tx.onerror = tx.onabort = () => reject(tx.error); });
+}
 const range = (captureId: string) => IDBKeyRange.bound([captureId, 0], [captureId, Number.MAX_SAFE_INTEGER]);
 
 export const putFrame = async (f: FrameRecord) => { await done((await store('frames', 'readwrite')).put(f)); };
@@ -39,10 +49,10 @@ export const getFrame = async (captureId: string, index: number) => done<FrameRe
 export const deleteFrames = async (captureId: string) => { await done((await store('frames', 'readwrite')).delete(range(captureId))); };
 export const clearFrames = async () => { await done((await store('frames', 'readwrite')).clear()); };
 
-export const putTile = async (t: TileRecord) => { await done((await store('tiles', 'readwrite')).put(t)); };
+export const putTile = (t: TileRecord) => keep('tiles', t);
 export const getTile = async (captureId: string, index: number) => done<TileRecord | undefined>((await store('tiles')).get([captureId, index]));
 
-export const putCapture = async (c: CaptureRecord) => { await done((await store('captures', 'readwrite')).put(c)); };
+export const putCapture = (c: CaptureRecord) => keep('captures', c);
 export const getCapture = async (id: string) => done<CaptureRecord | undefined>((await store('captures')).get(id));
 /**
  * Changes a stored capture, reading and writing it in one transaction: a capture deleted in the

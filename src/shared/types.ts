@@ -1,6 +1,6 @@
 export interface Rect { x: number; y: number; w: number; h: number }
 
-export type Mode = 'visible' | 'full' | 'region' | 'element' | 'scrollarea';
+export type Mode = 'visible' | 'full' | 'region' | 'element' | 'scrollarea' | 'follow';
 
 /** One piece of a captured frame to paint into the output. All values are CSS pixels. */
 export interface DrawOp {
@@ -26,8 +26,11 @@ export interface CaptureRecord {
   bytes: number;
   thumb?: Blob;
   notice?: string;
-  /** Set when the page's words and links were kept with the capture (see textlayer.ts). */
-  text?: { words: number; links: number; partial?: boolean };
+  /**
+   * Set when the capture has words (see textlayer.ts): the ones the page gave when it was
+   * captured, the ones read off the picture afterwards (`read` is 'only'), or both ('too').
+   */
+  text?: { words: number; links: number; partial?: boolean; read?: 'only' | 'too' };
   /** Editor state (annotations, crop, resize), kept beside the untouched original. */
   edits?: unknown;
 }
@@ -55,6 +58,11 @@ export interface PageInfo {
   pos: { x: number; y: number };
   /** How much of each frame the next one should show again, in CSS px. */
   overlap: number;
+  /**
+   * Set when the window has nothing to scroll and most of it is taken up by something that does
+   * its own scrolling: a frame, or a canvas an app draws on.
+   */
+  own?: 'frame' | 'canvas';
 }
 
 /** Where the page says a frame is. Positions and sizes are places in the finished picture, not scroll positions: the two part ways when content moves between frames. */

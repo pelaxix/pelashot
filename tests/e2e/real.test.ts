@@ -23,7 +23,7 @@ describe('the packaged build', () => {
     const ways = await page.$$eval('#grid .way', (els) => els.map((e) => [e.querySelector('b')!.textContent, e.querySelector('kbd')?.textContent ?? '', (e.querySelector('p')!.textContent ?? '').length > 20]));
     expect(ways).toEqual([
       ['Full page', 'Alt+Shift+F', true], ['Visible area', 'Alt+Shift+V', true], ['Region', 'Alt+Shift+S', true], ['Element', 'Alt+Shift+E', true],
-      ['Pick scroll area', '', true], ['Endless page', '', true], ['All tabs in this window', '', true], ['Capture a list of pages', '', true], ['Open an image', '', true],
+      ['Pick scroll area', '', true], ['Follow my scrolling', '', true], ['Endless page', '', true], ['All tabs in this window', '', true], ['Capture a list of pages', '', true], ['Open an image', '', true],
     ]);
     expect(await page.$$eval('#keys > *', (els) => els.map((e) => e.textContent))).toEqual(['Capture full page', 'Alt+Shift+F', 'Capture visible area', 'Alt+Shift+V', 'Capture a region', 'Alt+Shift+S', 'Capture an element', 'Alt+Shift+E']);
     expect(await page.$eval('#unset', (e) => (e as HTMLElement).hidden)).toBe(true);
@@ -73,7 +73,7 @@ describe('the packaged build', () => {
     const { page } = await ext.open(`${server.url}/bands.html?n=30&sticky`);
     const t0 = Date.now();
     const popup = await ext.openPopup(page);
-    expect(await popup.$$eval('button.mode b', (els) => els.map((e) => e.textContent))).toEqual(['Full page', 'Visible area', 'Region', 'Element', 'Pick scroll area', 'Endless page', 'All tabs in this window']);
+    expect(await popup.$$eval('button.mode b', (els) => els.map((e) => e.textContent))).toEqual(['Full page', 'Visible area', 'Region', 'Element', 'Pick scroll area', 'Follow my scrolling', 'Endless page', 'All tabs in this window']);
     const editor = ext.browser.waitForTarget((t) => t.url().includes('/editor.html?id='), { timeout: 30000 });
     await popup.click('button.mode');
     const shot = await ext.latest(t0);
@@ -83,6 +83,34 @@ describe('the packaged build', () => {
     for (const y of [300, 2900, 5700]) expect(same(shot.px(400, y), bandColor(Math.floor((y - 60) / 200)))).toBe(true);
     await (await (await editor).page())!.close();
     expect(await page.evaluate(() => ({ style: !!document.getElementById('pelashot-capture-style'), ui: document.querySelectorAll('[data-pelashot-ui]').length, y: scrollY }))).toEqual({ style: false, ui: 0, y: 0 });
+  }, 60000);
+
+  it('captures a sharper full page once that is switched on in Settings, with no more than the click on the toolbar grants', async () => {
+    const settings = await ext.browser.newPage();
+    await settings.goto(`chrome-extension://${ext.id}/options.html`);
+    await settings.waitForSelector('#f-sharper');
+    // It is off until someone asks for it, and says what it costs.
+    expect(await settings.$eval('#f-sharper', (e) => (e as HTMLInputElement).checked)).toBe(false);
+    expect(await settings.$eval('#f-sharper', (e) => e.closest('.row')!.textContent)).toMatch(/^Sharper full page captures.*zooms the page in while it captures it, up to twice, and puts it back afterwards.*two to four times as long\. For Full page, in a window at least 1,280 px wide\.$/);
+    await settings.click('#f-sharper');
+    for (let i = 0; i < 40 && !(await ext.driver.evaluate(async () => (await chrome.storage.local.get('sharper')).sharper)); i++) await wait(50);
+    await settings.close();
+    const { page, tabId } = await ext.open(`${server.url}/sharper.html`);
+    const zoom = () => ext.driver.evaluate(async (tabId) => [await chrome.tabs.getZoom(tabId), (await chrome.tabs.getZoomSettings(tabId)).scope, !!(await chrome.storage.local.get('zoomed')).zoomed], tabId);
+    expect(await zoom()).toEqual([1, 'per-origin', false]);
+    const t0 = Date.now();
+    const popup = await ext.openPopup(page);
+    const editor = ext.browser.waitForTarget((t) => t.url().includes('/editor.html?id='), { timeout: 30000 });
+    await popup.click('button.mode');
+    const shot = await ext.latest(t0);
+    // The window is 1,280 px wide: a quarter more detail leaves the page its usual layout, and the picture its width.
+    expect(shot.record.scale).toBe(1.25);
+    expect(shot.width).toBe(1280);
+    expect(same(shot.px(200, 25), [0, 160, 80])).toBe(true);
+    await (await (await editor).page())!.close();
+    expect(await zoom()).toEqual([1, 'per-origin', false]);
+    expect(await page.evaluate(() => ({ w: innerWidth, dpr: devicePixelRatio, y: scrollY, widths: (window as unknown as { widths: number[] }).widths }))).toEqual({ w: 1280, dpr: 1, y: 0, widths: [1024, 1280] });
+    await ext.set({ sharper: false });
   }, 60000);
 
   it('captures a region picked on the page after choosing Region in the menu', async () => {
@@ -160,13 +188,13 @@ describe('the packaged build', () => {
     await (await (await editor).page())!.close();
   }, 60000);
 
-  const MODES_ON_PROTECTED = ['Full page (off)', 'Visible area', 'Region', 'Element (off)', 'Pick scroll area (off)', 'Endless page (off)', 'All tabs in this window'];
+  const MODES_ON_PROTECTED = ['Full page (off)', 'Visible area', 'Region', 'Element (off)', 'Pick scroll area (off)', 'Follow my scrolling', 'Endless page (off)', 'All tabs in this window'];
   const menuModes = (popup: Awaited<ReturnType<Ext['openPopup']>>) => popup.$$eval('button.mode', (els) => els.map((b) => `${b.querySelector('b')!.textContent}${(b as HTMLButtonElement).disabled ? ' (off)' : ''}`));
 
   it('says in the menu what can be captured on one of the browser\'s own pages, and switches the rest off', async () => {
     const { page } = await ext.open('chrome://version/');
     const popup = await ext.openPopup(page);
-    expect(await popup.$eval('#note', (e) => [(e as HTMLElement).hidden, e.textContent])).toEqual([false, 'This is one of the browser\'s own pages. Extensions are not allowed to scroll those or mark things on them. Visible area and Region still work here.']);
+    expect(await popup.$eval('#note', (e) => [(e as HTMLElement).hidden, e.textContent])).toEqual([false, 'The browser does not let extensions scroll its own pages or mark things on them. Visible area, Region and Follow my scrolling still work here.']);
     expect(await menuModes(popup)).toEqual(MODES_ON_PROTECTED);
     // The menu must still fit the 600 pixels a browser gives it at most, so that nothing has to be scrolled to.
     expect(await popup.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(600);
@@ -187,7 +215,7 @@ describe('the packaged build', () => {
     const editor = (await (await opened).page())!;
     await editor.waitForFunction(() => (window as any).pelashotEditor?.tool === 'crop', { timeout: 15000 });
     const shot = await ext.latest(t0);
-    const why = 'This is one of the browser\'s own pages. Extensions are not allowed to scroll those or mark things on them, so PelaShot captured the visible area.';
+    const why = 'The browser does not let extensions scroll its own pages or mark things on them, so PelaShot captured the visible area.';
     // The capture says what it is, and keeps the reason. The advice on cropping is for this moment only.
     expect([shot.record.mode, shot.record.notice]).toEqual(['visible', why]);
     expect(await editor.$eval('#notice', (e) => [(e as HTMLElement).hidden, e.textContent])).toEqual([false, `${why} Drag on the picture to mark the part you want, then choose Apply crop.`]);
@@ -223,7 +251,7 @@ describe('the packaged build', () => {
       expect(editor.url()).not.toContain('crop');
       const shot = await ext.latest(t0);
       expect(shot.record.mode).toBe('visible');
-      expect(shot.record.notice).toMatch(/^This is one of the browser's own pages\./);
+      expect(shot.record.notice).toMatch(/^The browser does not let extensions scroll its own pages/);
       // Nothing was saved behind the person's back: the whole visible area is not what was asked for.
       expect((await asked()).length).toBe(savedBefore);
       await editor.close();
@@ -232,17 +260,29 @@ describe('the packaged build', () => {
     }
   }, 60000);
 
-  it('says so in the menu when the browser lets nothing be captured at all', async () => {
+  it('says so in the menu when the browser lets nothing be captured at all, and offers nothing it cannot do there', async () => {
     const { page } = await ext.open('about:blank');
     const t0 = Date.now();
     const popup = await ext.openPopup(page);
-    expect(await popup.$eval('#note', (e) => e.textContent)).toBe('The browser does not let extensions scroll this page or mark things on it. Visible area and Region still work here.');
-    await popup.click('button.mode:nth-of-type(2)');
-    await popup.waitForFunction(() => /at all/.test(document.getElementById('msg')!.textContent ?? ''), { timeout: 15000 });
-    expect(await popup.$eval('#msg', (e) => [(e as HTMLElement).hidden, e.textContent])).toEqual([false, 'The browser does not let extensions capture this page at all.']);
+    expect(await popup.$eval('#note', (e) => [(e as HTMLElement).hidden, e.textContent])).toEqual([false, 'The browser does not let extensions capture this page at all.']);
+    // Only what does not depend on the page in front is left.
+    expect(await menuModes(popup)).toEqual(['Full page (off)', 'Visible area (off)', 'Region (off)', 'Element (off)', 'Pick scroll area (off)', 'Follow my scrolling (off)', 'Endless page (off)', 'All tabs in this window']);
+    expect(await popup.$('#note a')).toBeNull();
+    await popup.$eval('button.mode:nth-of-type(2)', (b) => (b as HTMLButtonElement).click());
+    await wait(1200);
     expect(await ext.captures(t0)).toEqual([]);
-    expect(await ext.driver.evaluate(async () => [await chrome.action.getBadgeText({}), await chrome.action.getTitle({})])).toEqual(['!', 'PelaShot: The browser does not let extensions capture this page at all.']);
     await popup.close();
+    // Asked for without the menu, the capture is refused, and the toolbar button says why.
+    await ext.set({ iconAction: 'visible' });
+    try {
+      await ext.clickIcon(page);
+      const button = () => ext.driver.evaluate(async () => [await chrome.action.getBadgeText({}), await chrome.action.getTitle({})]);
+      for (let i = 0; i < 100 && (await button())[0] !== '!'; i++) await wait(100);
+      expect(await button()).toEqual(['!', 'PelaShot: The browser does not let extensions capture this page at all.']);
+      expect(await ext.captures(t0)).toEqual([]);
+    } finally {
+      await ext.set({ iconAction: 'popup' });
+    }
   }, 60000);
 
   it('treats a PDF in the browser\'s viewer the same way, and frames a region on it', async () => {
@@ -250,13 +290,19 @@ describe('the packaged build', () => {
     await wait(800);
     const t0 = Date.now();
     const popup = await ext.openPopup(page);
-    expect(await popup.$eval('#note', (e) => e.textContent)).toBe('This is the browser\'s PDF viewer. Extensions cannot scroll it or mark things in it. Visible area and Region still work here.');
+    expect(await popup.$eval('#note', (e) => e.textContent)).toBe('The browser does not let extensions scroll its PDF viewer or mark things in it. Visible area, Region and Follow my scrolling still work here.');
     expect(await menuModes(popup)).toEqual(MODES_ON_PROTECTED);
+    expect(await popup.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(600);
     const opened = ext.browser.waitForTarget((t) => t.url().includes('/editor.html?id='), { timeout: 30000 });
     await popup.click('button.mode:nth-of-type(3)');
     await page.bringToFront();
     await page.waitForSelector('[data-pelashot-ui]');
     expect(await ext.uiText(page)).toMatch(/^Drag to select an area/);
+    // A drag begun the moment the frame for the region appears on a PDF is sometimes not seen:
+    // 1 drag in 5 was missed with no pause, none in 25 with a pause of 60 ms or more. The PDF is
+    // shown by a frame of its own, and it seems the browser goes on sending the mouse there until
+    // it has drawn the page once more. A hand takes longer than that from the menu to the page.
+    await wait(300);
     await page.mouse.move(200, 200); await page.mouse.down(); await page.mouse.move(400, 350, { steps: 5 }); await page.mouse.move(600, 500, { steps: 5 }); await page.mouse.up();
     const shot = await ext.latest(t0);
     expect([shot.width, shot.height, shot.record.mode, shot.record.notice]).toEqual([400, 300, 'region', undefined]);

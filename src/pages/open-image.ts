@@ -1,7 +1,7 @@
 // Opening a picture that is not a capture: chosen from the computer, pasted from the clipboard or
 // dropped on the page. The editor page, opened without a capture, is the "open an image" screen.
 // Pasting or dropping a picture also works on a capture in the editor and on the History page.
-import { CannotOpen, IMAGE_KINDS, IMAGE_TYPES, importImage, importTitle, looksLikeImage } from '../shared/import';
+import { CannotOpen, droppedPicture, IMAGE_KINDS, IMAGE_TYPES, importImage, importTitle, looksLikeImage } from '../shared/import';
 import type { CaptureRecord } from '../shared/types';
 import { h, toast } from '../shared/ui';
 
@@ -13,6 +13,7 @@ export interface ImportApi {
 }
 
 const PASTE_KEY = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘V' : 'Ctrl+V';
+const ONLINE = `The browser passed on only the address of that picture, and PelaShot does not go online to get it. Right-click the picture on its page, choose Copy image, then press ${PASTE_KEY} here.`;
 const NOT_A_PICTURE = `That is not a picture PelaShot can open. It opens ${IMAGE_KINDS} files.`;
 
 export function setupImport(api: ImportApi) {
@@ -57,8 +58,31 @@ export function setupImport(api: ImportApi) {
     }
   }
 
-  const hasFiles = (e: DragEvent) => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+  const has = (e: DragEvent, type: string) => !!e.dataTransfer && [...e.dataTransfer.types].includes(type);
+  /** True while something of this page itself is being dragged. */
+  let ownDrag = false;
+  window.addEventListener('dragstart', () => { ownDrag = true; }, true);
+  window.addEventListener('dragend', () => { ownDrag = false; }, true);
+  const inField = (e: DragEvent) => !!(e.target as HTMLElement | null)?.matches?.('input, textarea, select');
+  /**
+   * Whether a drag is this page's business: files, and a picture or link from another page. Left
+   * alone, the browser would open the address of such a picture in a tab of its own.
+   */
+  const ours = (e: DragEvent) => has(e, 'Files') || (has(e, 'text/uri-list') && !ownDrag && !inField(e));
   const draggingOut = () => api.draggingOut?.() ?? false;
+
+  /** Opens what was dropped: its files, or else the picture that its address holds. */
+  async function dropped(files: File[], list: string, html: string): Promise<void> {
+    if (files.length) { await open(files, false); return; }
+    const what = droppedPicture(list, html);
+    if (what.kind === 'inline') {
+      const blob = await fetch(what.url).then((r) => r.blob()).catch(() => null);
+      if (blob) await open([new File([blob], '', { type: blob.type })], false); else say(NOT_A_PICTURE);
+      return;
+    }
+    say(what.kind === 'online' ? ONLINE : what.kind === 'link' ? NOT_A_PICTURE
+      : 'The browser did not pass on a file. Save the picture to a folder first, then open it from there.');
+  }
 
   window.addEventListener('paste', (e) => {
     // Pasting into a field (a text note, a number) is the field's business.
@@ -72,20 +96,21 @@ export function setupImport(api: ImportApi) {
     e.preventDefault();
     void open(files, true);
   });
-  // Without these the browser would leave the page and show the dropped file instead.
+  // Without these the browser would show the dropped file itself instead.
   window.addEventListener('dragover', (e) => {
-    if (!hasFiles(e)) return;
+    if (!ours(e)) return;
     e.preventDefault();
     e.dataTransfer!.dropEffect = draggingOut() ? 'none' : 'copy';
     card?.classList.toggle('over', !draggingOut());
   });
   window.addEventListener('dragleave', (e) => { if (!e.relatedTarget) card?.classList.remove('over'); });
   window.addEventListener('drop', (e) => {
-    if (!hasFiles(e)) return;
+    if (!ours(e)) return;
     e.preventDefault();
     card?.classList.remove('over');
     if (draggingOut()) return;
-    void open([...e.dataTransfer!.files], false);
+    // What was dropped can only be read right now, not after a wait.
+    void dropped([...e.dataTransfer!.files], e.dataTransfer!.getData('text/uri-list'), e.dataTransfer!.getData('text/html'));
   });
 
   return {

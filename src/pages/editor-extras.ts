@@ -1,12 +1,16 @@
 // Export options beyond image download: PDF, save to a chosen folder, print and drag-out.
+import { kvGet, kvSet, updateCapture } from '../shared/db';
 import { outputSize, renderPieces, type TileStore } from '../shared/export';
 import { chooseFolder, forgetFolder, getFolder, writableFolder, writeToFolder } from '../shared/folder';
 import { buildPdf, type Paper, type PdfOptions } from '../shared/pdf';
+import { withReads } from '../shared/readtext';
 import type { Edits } from '../shared/render';
 import { downloadUrls, fileNames, nextCounter } from '../shared/save';
 import { getSettings, onSettingsChanged, setSettings } from '../shared/settings';
+import { textKey, type TextLayer } from '../shared/textlayer';
 import type { CaptureRecord } from '../shared/types';
 import { h, toast } from '../shared/ui';
+import { readPicture, type Reading } from './reader';
 
 export interface EditorApi {
   panel(): HTMLElement;
@@ -34,11 +38,21 @@ export function setupExtras(api: EditorApi) {
   const header = tick('pdfHeader', 'Header and footer (title, URL, date)');
   const text = tick('pdfText', 'Searchable text and links', 'Puts the words and links of the page into the PDF, so you can search it, select and copy text, and click links. The picture stays the same.');
   const textNote = h('div', { class: 'hint', id: 'pdfTextNote', hidden: true });
+  // Reading the words off the picture: a button where the capture has no words, a quieter one
+  // where it has the page's own, and a bar with a way to stop while it is being done.
+  const readButton = h('button', { id: 'readText', hidden: true, onclick: () => void readText() });
+  const readBar = h('progress', { id: 'readBar', max: 1, value: 0 }) as HTMLProgressElement;
+  const readRow = h('div', { class: 'row', id: 'readRow', hidden: true }, readBar, h('button', { id: 'readStop', title: 'Stop reading. Nothing is kept.', onclick: () => reading?.stop() }, 'Stop'));
+  let reading: Reading | null = null;
   const where = h('div', { class: 'hint', id: 'saveWhere' });
   const useDownloads = h('button', { onclick: () => void setFolder(false) }, 'Use Downloads instead');
-  const chip = h('div', { id: 'dragchip', draggable: 'true', title: 'Drag this into another app, a chat, or onto the desktop' });
+  const chip = h('div', { id: 'dragchip', title: 'Drag this into a chat or another app, or into a folder' });
+  // The whole picture lies unseen over the chip, so that what is dragged is a picture and not a part
+  // of the page. The browser hands the picture itself only for that: a File that a script adds to a
+  // drag never leaves the browser, and a DownloadURL is only fetched by a folder or the desktop.
+  const dragPicture = h('img', { id: 'dragpicture', alt: '', hidden: true });
   const chipLabel = h('span', {}, 'Drag the image from here into another app');
-  let drag: { url: string; file: File; name: string } | null = null;
+  let drag: { url: string; name: string } | null = null;
   let preparing: Promise<void> | null = null;
   /** True from the moment the picture is picked up from the chip until it is let go. */
   let draggingOut = false;
@@ -70,6 +84,60 @@ export function setupExtras(api: EditorApi) {
       toast(note ? `${said}${blobs.length > 1 ? '' : '.'} ${note}` : said, blobs.length > 1 || note ? 7000 : 3500);
     } catch (e) {
       toast(`Could not save: ${String((e as Error).message ?? e)}`, 6000);
+    }
+  }
+
+  /** What the panel says about the words of this capture, and whether reading the picture is on offer. */
+  function showText(): void {
+    const about = api.record().text;
+    text.box.disabled = !about;
+    if (!about) text.box.checked = false;
+    let note = '';
+    if (reading) note = 'Reading the words off the picture, here on this computer.';
+    else if (!about) note = api.record().mode === 'image' ? 'An opened picture has no page text, so its PDF is a picture only.' : 'No page text was kept with this capture, so its PDF is a picture only.';
+    else if (about.read === 'only') note = 'The words were read off the picture, so a letter may be wrong here and there, and there are no links.';
+    else if (about.read) note = 'Words read off the picture were added to the page\'s own. A letter may be wrong in those.';
+    else if (about.partial) note = 'Only part of this page\'s text could be read, so some of it will not be searchable.';
+    textNote.textContent = note;
+    textNote.hidden = !note;
+    readRow.hidden = !reading;
+    readButton.hidden = !!reading || !!about?.read;
+    readButton.className = about ? 'link' : 'soft';
+    readButton.textContent = about ? 'Read the picture too' : 'Read the text from the picture';
+    readButton.title = about
+      ? 'For words the page did not give as text: the cells of a sheet, a document an app draws itself, writing inside an image. They are read off the picture and added to the page\'s own words. Nothing leaves your browser.'
+      : 'Finds the words in the picture itself, so that the PDF can be searched and its text copied. A long page takes a few seconds. Nothing leaves your browser.';
+  }
+
+  /** Has the words read off the picture and keeps them with the capture, beside any the page gave. */
+  async function readText(): Promise<void> {
+    if (reading) return;
+    const rec = api.record();
+    readBar.value = 0;
+    const mine = reading = readPicture(rec, (part) => { readBar.value = part; });
+    showText();
+    try {
+      const read = await mine.words;
+      if (!read) return;
+      const own = rec.text ? await kvGet<TextLayer>(textKey(rec.id)) : undefined;
+      const words = withReads(own?.words ?? [], read);
+      const added = words.length - (own?.words.length ?? 0);
+      if (!added) { toast(own ? 'No more words were found in the picture.' : 'No words were found in the picture.', 4500); return; }
+      const layer: TextLayer = { v: 1, words, links: own?.links ?? [] };
+      if (own?.partial) layer.partial = true;
+      await kvSet(textKey(rec.id), layer);
+      const about: NonNullable<CaptureRecord['text']> = { words: words.length, links: layer.links.length, read: own ? 'too' : 'only' };
+      if (layer.partial) about.partial = true;
+      await updateCapture(rec.id, (c) => { c.text = about; });
+      rec.text = about;
+      // Asked for just now, so they go into the next PDF whatever the setting says.
+      text.box.checked = true;
+      toast(`${added.toLocaleString('en')} ${added === 1 ? 'word was' : 'words were'} read off the picture. ${added === 1 ? 'It goes' : 'They go'} into the PDF.`, 4500);
+    } catch (e) {
+      toast(`Could not read the text: ${String((e as Error).message ?? e)}`, 6000);
+    } finally {
+      reading = null;
+      showText();
     }
   }
 
@@ -143,8 +211,12 @@ export function setupExtras(api: EditorApi) {
         const s = await getSettings();
         const rec = api.record();
         const [name] = fileNames(rec, s, 0, 1, 'png').map((n) => n.replace(/[:]/g, '_'));
-        drag = { url: URL.createObjectURL(blob), file: new File([blob], name, { type: 'image/png' }), name };
-        chipLabel.textContent = 'Ready: drag this into another app';
+        const url = URL.createObjectURL(blob);
+        dragPicture.src = url;
+        await new Promise<void>((resolve, reject) => { dragPicture.onload = () => resolve(); dragPicture.onerror = () => reject(new Error('The picture did not load')); });
+        dragPicture.hidden = false;
+        drag = { url, name };
+        chipLabel.textContent = 'Ready: drag this into a chat, an app or a folder';
       } catch {
         chipLabel.textContent = 'Could not prepare the image';
       } finally { preparing = null; }
@@ -157,13 +229,18 @@ export function setupExtras(api: EditorApi) {
       const panel = api.panel();
       const rec = api.record();
       if (rec.thumb) chip.append(h('img', { src: URL.createObjectURL(rec.thumb), alt: '', draggable: false }));
-      chip.append(chipLabel);
+      chip.append(chipLabel, dragPicture);
       chip.addEventListener('pointerenter', () => void prepareDrag());
+      // Until then there is nothing to pick up, so a press gets a word instead.
+      chip.addEventListener('pointerdown', () => { if (!drag) { void prepareDrag(); toast('Still getting the image ready. Try again in a moment.'); } });
       chip.addEventListener('dragstart', (e) => {
-        if (!drag || !e.dataTransfer) { e.preventDefault(); void prepareDrag(); toast('Still getting the image ready. Try again in a moment.'); return; }
+        if (!drag || !e.dataTransfer) { e.preventDefault(); return; }
         e.dataTransfer.effectAllowed = 'copy';
-        // A File for web apps (chat, mail), and DownloadURL so the desktop and native apps get a real file.
-        e.dataTransfer.items.add(drag.file);
+        // The browser has put the picture in already, along with its address, which means nothing outside this page.
+        for (const type of ['text/uri-list', 'text/html', 'text/plain']) e.dataTransfer.clearData(type);
+        const box = chip.getBoundingClientRect();
+        e.dataTransfer.setDragImage(chip, e.clientX - box.left, e.clientY - box.top);
+        // For a folder or the desktop, which save it under its own name.
         e.dataTransfer.setData('DownloadURL', `image/png:${drag.name}:${drag.url}`);
         draggingOut = true;
       });
@@ -177,6 +254,8 @@ export function setupExtras(api: EditorApi) {
         header.row,
         text.row,
         textNote,
+        readButton,
+        readRow,
         h('button', { id: 'savePdf', class: 'soft', title: 'Save as a PDF file', onclick: () => void savePdf() }, 'Save as PDF'),
         h('button', { id: 'print', class: 'soft', title: 'Print (Ctrl+P)', onclick: () => void print() }, 'Print'),
         h('hr'),
@@ -192,14 +271,7 @@ export function setupExtras(api: EditorApi) {
         customRow.hidden = paper.value !== 'custom';
       };
       // A capture has the page's words only if they were kept when it was taken.
-      if (!rec.text) {
-        text.box.disabled = true;
-        textNote.textContent = rec.mode === 'image' ? 'An opened picture has no page text, so its PDF is a picture only.' : 'No page text was kept with this capture, so its PDF is a picture only.';
-        textNote.hidden = false;
-      } else if (rec.text.partial) {
-        textNote.textContent = 'Only part of this page\'s text could be read, so some of it will not be searchable.';
-        textNote.hidden = false;
-      }
+      showText();
       void getSettings().then((s) => {
         paper.value = s.pdfPaper; margin.value = String(s.pdfMargin); header.box.checked = s.pdfHeader; landscape.box.checked = s.pdfLandscape;
         customW.value = String(s.pdfCustomW); customH.value = String(s.pdfCustomH); text.box.checked = s.pdfText && !!rec.text;
@@ -220,6 +292,8 @@ export function setupExtras(api: EditorApi) {
     changed(): void {
       if (drag) URL.revokeObjectURL(drag.url);
       drag = null;
+      dragPicture.hidden = true;
+      dragPicture.removeAttribute('src');
       chipLabel.textContent = 'Drag the image from here into another app';
     },
     deliver,

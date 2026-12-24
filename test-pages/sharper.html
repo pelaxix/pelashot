@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sharper capture test page</title>
+<style>
+  html { background: #fff; }
+  body { margin: 0; font: 16px/1.5 Arial, Helvetica, sans-serif; color: #222; }
+  /* Like most sites, this page looks different in a narrow window. A test reads the colour of
+     this bar from the picture to see which of its two layouts was captured. */
+  #layout { height: 40px; background: rgb(0, 160, 80); }
+  @media (max-width: 1023.98px) { #layout { background: rgb(200, 40, 40); } }
+  main { padding: 16px 40px 40px; }
+  /* A menu that closes when the window changes its size, as most do. */
+  #menu { display: none; position: absolute; left: 300px; top: 60px; width: 200px; height: 80px; background: rgb(250, 120, 0); }
+  p { margin: 0 0 12px; }
+</style>
+</head>
+<body>
+<div id="layout"></div>
+<main id="main"></main>
+<div id="menu"></div>
+<script>
+  // Running text, which takes more lines in a narrower window.
+  const stock = 'garden parsnip harvest trellis compost seedling watering orchard'.split(' ');
+  const main = document.getElementById('main');
+  const asked = new URLSearchParams(location.search);
+  const count = Number(asked.get('n') || 16);
+  // With ?vh=3 the page starts with a block three windows tall, whatever the height of the window
+  // is: such a page gets shorter, not longer, when it is zoomed in.
+  if (asked.has('vh')) {
+    const block = document.createElement('div');
+    block.style.cssText = `height: ${Number(asked.get('vh')) * 100}vh; background: linear-gradient(#dfe9f5, #f5e6df);`;
+    main.before(block);
+  }
+  for (let p = 0; p < count; p++) {
+    const el = document.createElement('p');
+    let text = `Paragraph ${p + 1}.`;
+    for (let i = 0; i < 120; i++) text += ' ' + stock[(p * 7 + i * 3) % stock.length];
+    el.textContent = text;
+    main.append(el);
+  }
+  // Every width the window was given after the page loaded, for tests that ask whether it was zoomed.
+  window.widths = [];
+  const menu = document.getElementById('menu');
+  window.openMenu = () => { menu.style.display = 'block'; };
+  addEventListener('resize', () => { window.widths.push(innerWidth); menu.style.display = 'none'; });
+</script>
+</body>
+</html>

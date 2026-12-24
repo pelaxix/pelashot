@@ -1,0 +1,194 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Sheet</title>
+<!--
+  A sheet drawn the way Excel and Google Sheets draw theirs on the web: one canvas that shows the
+  cells on screen and nothing else, moved by the wheel and the arrow keys in whole rows. The
+  browser sees a page that never scrolls.
+
+  After the ?: rows, cols (size of the sheet), row, col (cell size in px), smooth (move by the
+  pixel instead of by the row), lazy=ms (cells that come into view stay empty that long, as they
+  do while a sheet fetches them), soft (do not set lines on whole screen pixels), plain (no
+  coloured marks: every row header looks alike but for its number).
+
+  Every row header carries a mark whose colour stands for the row, every column header one for
+  the column, so a test can tell from a picture which rows and columns it shows.
+-->
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; font: 12px system-ui, sans-serif; background: #f3f2f1; color: #201f1e; }
+  body { display: flex; flex-direction: column; } body > div { flex: none; }
+  #ribbon { height: 92px; box-sizing: border-box; border-bottom: 1px solid #d0cfce; padding: 8px 12px; }
+  #ribbon .tabs span { margin-right: 18px; } #ribbon .tabs span:first-child { font-weight: 700; border-bottom: 2px solid #185c37; padding-bottom: 3px; }
+  #ribbon .tools { margin-top: 14px; display: flex; gap: 6px; } #ribbon .tools i { width: 30px; height: 30px; box-sizing: border-box; border: 1px solid #c8c6c4; border-radius: 4px; background: #fff; }
+  #ribbon .tools i:nth-child(4n) { margin-right: 14px; background: #e2f1df; }
+  #formula { height: 26px; box-sizing: border-box; border-bottom: 1px solid #d0cfce; background: #fff; padding: 5px 10px; }
+  #gridbox { flex: 1 1 0; min-height: 0; position: relative; } #grid { position: absolute; inset: 0; width: 100%; height: 100%; outline: none; }
+  #tabs { height: 30px; box-sizing: border-box; border-top: 1px solid #d0cfce; padding: 7px 14px; } #tabs b { border-bottom: 2px solid #185c37; margin-right: 18px; padding-bottom: 4px; }
+  #status { height: 22px; box-sizing: border-box; background: #185c37; color: #fff; padding: 4px 12px; font-size: 11px; }
+</style></head>
+<body>
+<div id="ribbon"><div class="tabs"><span>Home</span><span>Insert</span><span>Formulas</span><span>Data</span><span>Review</span><span>View</span></div><div class="tools"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+<div id="formula">B3 &nbsp; fx &nbsp; =SUM(B4:B40)</div>
+<div id="gridbox"><canvas id="grid" tabindex="0"></canvas></div>
+<div id="tabs"><b>Sheet1</b><span>Sheet2</span></div>
+<div id="status">Ready</div>
+<script>
+(() => {
+  // Inside a function, because a page already has a `top` of its own.
+  const q = new URLSearchParams(location.search);
+  const num = (name, or) => (q.has(name) ? Number(q.get(name)) : or);
+  const ROWS = num('rows', 300), COLS = num('cols', 40), ROW = num('row', 20), COL = num('col', 96);
+  const HEAD_H = 20, HEAD_W = 46, BAR = 14;
+  const SMOOTH = q.has('smooth'), LAZY = num('lazy', 0), CRISP = !q.has('soft'), PLAIN = q.has('plain');
+  const canvas = document.getElementById('grid'), ctx = canvas.getContext('2d');
+  let top = 0, left = 0, W = 0, H = 0, dpr = 1;
+  /** When each row first came into view, for the sheets that fill their cells in late. */
+  const seen = new Map();
+
+  const code = (i) => `rgb(${30 + (i % 6) * 40}, ${30 + (Math.floor(i / 6) % 6) * 40}, ${30 + (Math.floor(i / 36) % 6) * 40})`;
+  function rnd(r, c) {
+    let x = (Math.imul(r + 1, 73856093) ^ Math.imul(c + 1, 19349663)) >>> 0;
+    x = Math.imul(x ^ (x >>> 15), 0x2c1b3c6d); x = Math.imul(x ^ (x >>> 12), 0x297a2d39);
+    return ((x ^ (x >>> 15)) >>> 0) / 4294967296;
+  }
+  const WORDS = ['Rent', 'Travel', 'Hosting', 'Paper', 'Coffee', 'Postage', 'Software', 'Repairs', 'Phones', 'Power', 'Water', 'Training', 'Cleaning', 'Printing'];
+  const letters = (c) => (c < 26 ? '' : String.fromCharCode(64 + Math.floor(c / 26))) + String.fromCharCode(65 + (c % 26));
+  function cell(r, c) {
+    const v = rnd(r, c);
+    if (c === 0) return `${WORDS[Math.floor(v * WORDS.length)]} ${r + 1}`;
+    if (v < 0.22) return '';
+    if (c % 3 === 1) return (v * 9000 + 12).toFixed(2);
+    if (c % 3 === 2) return `${1 + Math.floor(v * 28)}/${1 + Math.floor(rnd(c, r) * 12)}/2026`;
+    return WORDS[Math.floor(v * WORDS.length)];
+  }
+
+  const snap = (v) => (CRISP ? Math.round(v * dpr) / dpr : v);
+  const bodyW = () => W - BAR, bodyH = () => H - BAR;
+  const maxTop = () => { const m = Math.max(0, ROWS * ROW - (bodyH() - HEAD_H)); return SMOOTH ? m : Math.ceil(m / ROW) * ROW; };
+  const maxLeft = () => { const m = Math.max(0, COLS * COL - (bodyW() - HEAD_W)); return SMOOTH ? m : Math.ceil(m / COL) * COL; };
+
+  /**
+   * The canvas gets exactly as many pixels as it covers on the screen, which is what keeps a
+   * drawn sheet sharp at any zoom: the browser says how many through `devicePixelContentBoxSize`.
+   */
+  function size(pxW, pxH) {
+    dpr = window.devicePixelRatio || 1;
+    if (canvas.width !== pxW) canvas.width = pxW;
+    if (canvas.height !== pxH) canvas.height = pxH;
+    W = pxW / dpr; H = pxH / dpr;
+    draw();
+  }
+
+  let later = 0;
+  function draw() {
+    const now = performance.now();
+    const line = Math.max(1, Math.round(dpr)) / dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+    const r0 = Math.floor(top / ROW), r1 = Math.min(ROWS, Math.ceil((top + bodyH() - HEAD_H) / ROW));
+    const c0 = Math.floor(left / COL), c1 = Math.min(COLS, Math.ceil((left + bodyW() - HEAD_W) / COL));
+    const rowAt = (r) => snap(HEAD_H + r * ROW - top), colAt = (c) => snap(HEAD_W + c * COL - left);
+    ctx.textBaseline = 'middle';
+
+    // The cells.
+    ctx.save(); ctx.beginPath(); ctx.rect(HEAD_W, HEAD_H, bodyW() - HEAD_W, bodyH() - HEAD_H); ctx.clip();
+    let wait = Infinity;
+    for (let r = r0; r < r1; r++) {
+      const y = rowAt(r), y2 = rowAt(r + 1);
+      if (!seen.has(r)) seen.set(r, now);
+      const due = seen.get(r) + LAZY;
+      const filled = !LAZY || due <= now;
+      if (!filled) wait = Math.min(wait, due - now);
+      for (let c = c0; c < c1; c++) {
+        const x = colAt(c), x2 = colAt(c + 1);
+        if (r % 10 === 9) { ctx.fillStyle = '#fbfae6'; ctx.fillRect(x, y, x2 - x, y2 - y); }
+        if (filled) {
+          const text = cell(r, c);
+          const number = c % 3 === 1 && text;
+          ctx.font = `${r % 10 === 9 ? '700 ' : ''}12px system-ui, sans-serif`;
+          ctx.fillStyle = '#201f1e'; ctx.textAlign = number ? 'right' : 'left';
+          ctx.save(); ctx.beginPath(); ctx.rect(x, y, x2 - x - 2, y2 - y); ctx.clip();
+          ctx.fillText(text, number ? x2 - 8 : x + 6, snap((y + y2) / 2));
+          ctx.restore();
+        }
+        ctx.fillStyle = '#e1dfdd';
+        ctx.fillRect(x2 - line, y, line, y2 - y); ctx.fillRect(x, y2 - line, x2 - x, line);
+      }
+    }
+    // The cell that is selected.
+    if (2 >= r0 && 2 < r1 && 1 >= c0 && 1 < c1) {
+      ctx.strokeStyle = '#185c37'; ctx.lineWidth = 2 * line;
+      ctx.strokeRect(colAt(1) - line, rowAt(2) - line, colAt(2) - colAt(1), rowAt(3) - rowAt(2));
+    }
+    ctx.restore();
+    if (LAZY && wait < Infinity) { clearTimeout(later); later = setTimeout(draw, Math.max(1, wait)); }
+
+    // Column letters along the top: they move sideways with the cells and stay put otherwise.
+    ctx.save(); ctx.beginPath(); ctx.rect(HEAD_W, 0, bodyW() - HEAD_W, HEAD_H); ctx.clip();
+    ctx.font = '11px system-ui, sans-serif'; ctx.textAlign = 'center';
+    for (let c = c0; c < c1; c++) {
+      const x = colAt(c), x2 = colAt(c + 1);
+      ctx.fillStyle = c === 1 ? '#d4ebd0' : '#f3f2f1'; ctx.fillRect(x, 0, x2 - x, HEAD_H);
+      if (!PLAIN) { ctx.fillStyle = code(c); ctx.fillRect(x + snap(4), snap(5), snap(10), snap(10)); }
+      ctx.fillStyle = '#605e5c'; ctx.fillText(letters(c), snap((x + x2) / 2), snap(HEAD_H / 2));
+      ctx.fillStyle = '#c8c6c4'; ctx.fillRect(x2 - line, 0, line, HEAD_H);
+    }
+    ctx.restore();
+    // Row numbers down the left: they move up and down with the cells.
+    ctx.save(); ctx.beginPath(); ctx.rect(0, HEAD_H, HEAD_W, bodyH() - HEAD_H); ctx.clip();
+    ctx.font = '11px system-ui, sans-serif'; ctx.textAlign = 'right';
+    for (let r = r0; r < r1; r++) {
+      const y = rowAt(r), y2 = rowAt(r + 1);
+      ctx.fillStyle = r === 2 ? '#d4ebd0' : '#f3f2f1'; ctx.fillRect(0, y, HEAD_W, y2 - y);
+      if (!PLAIN) { ctx.fillStyle = code(r); ctx.fillRect(snap(2), y + snap(5), snap(10), snap(10)); }
+      ctx.fillStyle = '#605e5c'; ctx.fillText(String(r + 1), HEAD_W - 6, snap((y + y2) / 2));
+      ctx.fillStyle = '#c8c6c4'; ctx.fillRect(0, y2 - line, HEAD_W, line);
+    }
+    ctx.restore();
+    ctx.fillStyle = '#c8c6c4';
+    ctx.fillRect(0, HEAD_H - line, bodyW(), line); ctx.fillRect(HEAD_W - line, 0, line, bodyH());
+    ctx.fillStyle = '#f3f2f1'; ctx.fillRect(0, 0, HEAD_W - line, HEAD_H - line);
+    ctx.fillStyle = '#a19f9d'; ctx.beginPath(); ctx.moveTo(HEAD_W - 6, 6); ctx.lineTo(HEAD_W - 6, HEAD_H - 5); ctx.lineTo(HEAD_W - 18, HEAD_H - 5); ctx.fill();
+
+    // The app's own scrollbars. Their handles move at another pace than the cells.
+    ctx.fillStyle = '#f3f2f1'; ctx.fillRect(bodyW(), 0, BAR, H); ctx.fillRect(0, bodyH(), W, BAR);
+    ctx.fillStyle = '#e1dfdd'; ctx.fillRect(bodyW(), 0, line, H); ctx.fillRect(0, bodyH(), W, line);
+    ctx.fillStyle = '#a19f9d';
+    const trackV = bodyH() - HEAD_H - 4, sizeV = Math.max(24, Math.round((trackV * (bodyH() - HEAD_H)) / (ROWS * ROW)));
+    ctx.fillRect(bodyW() + 3, snap(HEAD_H + 2 + (maxTop() ? ((trackV - sizeV) * top) / maxTop() : 0)), BAR - 6, Math.min(trackV, sizeV));
+    const trackH = bodyW() - HEAD_W - 4, sizeH = Math.max(24, Math.round((trackH * (bodyW() - HEAD_W)) / (COLS * COL)));
+    ctx.fillRect(snap(HEAD_W + 2 + (maxLeft() ? ((trackH - sizeH) * left) / maxLeft() : 0)), bodyH() + 3, Math.min(trackH, sizeH), BAR - 6);
+  }
+
+  function move(dx, dy) {
+    const by = (d, unit) => (SMOOTH ? Math.round(d) : Math.sign(d) * Math.max(1, Math.round(Math.abs(d) / unit)) * unit);
+    if (dy) top = Math.min(maxTop(), Math.max(0, top + by(dy, ROW)));
+    if (dx) left = Math.min(maxLeft(), Math.max(0, left + by(dx, COL)));
+    draw();
+  }
+  addEventListener('wheel', (e) => { e.preventDefault(); if (e.shiftKey) move(e.deltaY, 0); else move(e.deltaX, e.deltaY); }, { passive: false });
+  addEventListener('keydown', (e) => {
+    const page = Math.max(ROW, Math.floor((bodyH() - HEAD_H) / ROW) * ROW - ROW);
+    const by = { ArrowDown: [0, ROW], ArrowUp: [0, -ROW], ArrowRight: [COL, 0], ArrowLeft: [-COL, 0], PageDown: [0, page], PageUp: [0, -page] }[e.key];
+    if (by) { e.preventDefault(); move(by[0], by[1]); }
+  });
+  {
+    const box = canvas.getBoundingClientRect();
+    size(Math.round(box.width * (window.devicePixelRatio || 1)), Math.round(box.height * (window.devicePixelRatio || 1)));
+    new ResizeObserver((entries) => {
+      const exact = entries[0].devicePixelContentBoxSize?.[0];
+      if (exact) size(exact.inlineSize, exact.blockSize);
+    }).observe(canvas, { box: 'device-pixel-content-box' });
+  }
+  // The rows on screen at the start are there from the start.
+  for (const r of seen.keys()) seen.set(r, -1e9);
+  draw();
+
+  /** For tests: where things are, in this frame's own px. */
+  window.sheet = () => {
+    const box = canvas.getBoundingClientRect();
+    return { top, left, maxTop: maxTop(), maxLeft: maxLeft(), ROWS, COLS, ROW, COL, HEAD_H, HEAD_W, BAR, W, H, dpr, x: box.left, y: box.top, pxW: canvas.width, pxH: canvas.height };
+  };
+  window.sheetTo = (t, l = left) => { top = Math.min(maxTop(), Math.max(0, t)); left = Math.min(maxLeft(), Math.max(0, l)); draw(); };
+})();
+</script>
+</body></html>

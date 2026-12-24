@@ -53,6 +53,20 @@ export function rowStarts(rows: Row[], view: number, overlap = 0): number[] {
   return out;
 }
 
+/** The widest gap between two rows of frames, in CSS px, that is put down to rounding. */
+export const HAIRLINE = 1.5;
+
+/**
+ * Where a row of frames ends: at the start of the next one, or at its own bottom edge. At odd zoom
+ * levels the browser rounds both scroll positions and the window's height, which can leave a sliver
+ * between two rows that meet edge to edge. The upper row is stretched over it, so that it does not
+ * show as a white line.
+ */
+function rowEnd(bottom: number, next: number | undefined): number {
+  if (next === undefined) return bottom;
+  return next <= bottom || next - bottom <= HAIRLINE ? next : bottom;
+}
+
 /**
  * Draw ops for frames taken on a scroll grid. Each frame contributes only the part that is inside
  * `crop` and that no other frame supplies: rows meet at the seams from rowStarts, columns at the
@@ -74,7 +88,7 @@ export function gridOps(frames: GridFrame[], view: Rect, crop: Rect, overlap = 0
     let x0 = Math.max(f.x, crop.x);
     const y0 = Math.max(f.y, crop.y, starts[i]);
     const x1 = Math.min(f.x + view.w, crop.x + crop.w);
-    const y1 = Math.min(f.y + view.h, crop.y + crop.h, i + 1 < rows.length ? starts[i + 1] : Infinity);
+    const y1 = Math.min(rowEnd(f.y + view.h, starts[i + 1]), crop.y + crop.h);
     const left = frames.find((g) => g.row === f.row && g.col === f.col - 1);
     if (left) x0 = Math.max(x0, left.x + view.w);
     if (x1 - x0 <= 0 || y1 - y0 <= 0) return;
@@ -95,7 +109,7 @@ export function innerOps(rows: Row[], cap: { w: number; h: number }, view: Rect,
   let covered = 0;
   rows.forEach((r, frame) => {
     const y0 = Math.max(r.y, starts[frame], covered);
-    const y1 = Math.min(r.y + view.h, end, frame + 1 < rows.length ? starts[frame + 1] : Infinity);
+    const y1 = Math.min(rowEnd(r.y + view.h, starts[frame + 1]), end);
     if (y1 - y0 <= 0) return;
     ops.push({ frame, sx: 0, sy: view.y + (y0 - r.y), sw: cap.w, sh: y1 - y0, dx: 0, dy: view.y + y0 });
     covered = y1;

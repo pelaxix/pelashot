@@ -13,16 +13,20 @@ export class TileStore implements Base {
   private cache = new Map<number, ImageBitmap>();
   private pending = new Map<number, Promise<void>>();
   onload: (() => void) | null = null;
+  /** Told when a part of the picture that was asked for by drawing it cannot be loaded. */
+  onfail: ((e: unknown) => void) | null = null;
   constructor(private id: string, rec: CaptureRecord, private keep = 3) { this.tiles = rec.tiles; }
 
   bitmap(index: number): ImageBitmap | undefined {
     const b = this.cache.get(index);
     if (b) { this.cache.delete(index); this.cache.set(index, b); return b; }
-    void this.load(index);
+    // A part that failed is not asked for again on every redraw. An export still tries it afresh.
+    if (!this.failed.has(index)) this.load(index).catch((e) => { this.failed.add(index); this.onfail?.(e); });
     return undefined;
   }
 
   private pinned = new Set<number>();
+  private failed = new Set<number>();
 
   load(index: number): Promise<void> {
     if (this.cache.has(index)) return Promise.resolve();
@@ -32,10 +36,10 @@ export class TileStore implements Base {
         const rec = await getTile(this.id, index);
         if (!rec) throw new Error('The image for this capture is missing');
         this.cache.set(index, await createImageBitmap(rec.blob));
-        this.pending.delete(index);
+        this.failed.delete(index);
         this.trim();
         this.onload?.();
-      })();
+      })().finally(() => this.pending.delete(index));
       this.pending.set(index, p);
     }
     return p;
