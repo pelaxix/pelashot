@@ -4,3 +4,4 @@ dist-test
 .tmp
 *.zip
 store/out
+store/demo/
